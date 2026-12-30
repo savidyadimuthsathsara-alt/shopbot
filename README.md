@@ -226,3 +226,10 @@ Build tag: `SHOP BOT BUILD: rebuild-2026-12-30-v3`
 - Discount codes: mechanism only, none active by default. Owner: `.code add CODE 10`, `.code list`, `.code remove CODE`, or env `DISCOUNT_CODES=CODE:10`. Customer sends `code CODE`.
 - Owner: `.paid DMW-xxxx`, `.delivered DMW-xxxx`, `.orders`, `.off/.on <number>`, `.stock <product>`, `.sold <item>`, `.broadcast <msg>` then `.broadcast confirm` (preview first, past customers only).
 - Voice/sticker/video/location/image (non-slip) polite replies; anti-spam rate limit + duplicate guard.
+
+## Invoice (v5, 2026-12-30)
+- Payment method එක තෝරපු ගමන් customer ට text invoice + PDF invoice යනවා (Status: Pending Payment, INV-YYYY-NNN, Asia/Colombo date/time).
+- Slip එක ආවම verification එකට යැව්වා කියලා විතරයි කියන්නේ — payment confirm කරන්නේ නැහැ.
+- Owner: `.paid DMW-1001` හරි `.paid DMW-1001 sender=<name> ref=<reference>` — PAYMENT CONFIRMED invoice text + PDF යනවා.
+- Owner: `.delivered DMW-1001 <account details>` — account details owner type කරපු විදිහටම invoice එකේ යනවා. Details නැත්තම් account section එක නැහැ.
+- Customer `invoice` / `bill` / `receipt` / ඉන්වොයිස් කිව්වොත් අන්තිම invoice එක ආයෙ text + PDF යනවා.

@@ -409,7 +409,7 @@ function getCachedMessage(k) {
 }
 
 const STATUSES = ['Pending Payment', 'Paid', 'Processing', 'Delivered'];
-function getOrder(id) { return ordersStore.orders.find((o) => o.id === String(id || '').toUpperCase()); }
+function getOrder(id) { const q = String(id || '').trim().toUpperCase(); return ordersStore.orders.find((o) => o.id === q || (o.invoiceNo && o.invoiceNo.toUpperCase() === q)); }
 function createOrderRecord(s, senderNumber, source) {
   const o = s.order;
   if (!o) return null;
@@ -423,14 +423,158 @@ function createOrderRecord(s, senderNumber, source) {
     proofText: '', hasProofImage: false, proofAt: null,
     // 💳 payment method + slip (2026-12-07): payMethod = 'bank' | 'ezcash' | 'binance' | ''
     // slipType = 'photo' | 'pdf' | '', slipStatus = 'verified' | 'shortfall' | 'mismatch' | 'manual' | ''
-    payMethod: '', hasSlip: false, slipType: '', slipAt: null, slipStatus: '',
+    payMethod: s.payMethod || '', hasSlip: false, slipType: '', slipAt: null, slipStatus: '',
     verifiedAmount: null, verifiedMethod: '',
     abandonReminded: false, renewalReminded: false, lang: s.lang || 'si',
+    invoiceNo: null, paySender: '', payRef: '', payNarration: '', deliveryDetails: '', invoiceSentMethod: '',
   };
+  ensureInvoiceNo(rec);
   ordersStore.orders.push(rec); saveOrders();
   o.id = rec.id;
   return rec;
 }
+// ---------- 🧾 invoice-style payment confirmation (2026-12-30 v5) ----------
+// Invoice BEFORE payment (Status: Pending Payment) and after owner confirms
+// (.paid / .delivered). Sender/reference/account details are NEVER invented:
+// sender/ref only from owner command args, account details only from owner
+// .delivered text (or Dimuth's own auto-delivery stock).
+function colomboParts(d) {
+  const dt = d ? new Date(d) : new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Colombo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: true }).formatToParts(dt);
+  const g = (t) => (parts.find((x) => x.type === t) || {}).value || '';
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, year: g('year'), time: `${g('hour')}:${g('minute')} ${String(g('dayPeriod') || '').toUpperCase()}` };
+}
+function ensureInvoiceNo(rec) {
+  if (!rec) return '';
+  if (rec.invoiceNo) return rec.invoiceNo;
+  if (!ordersStore.invoiceSeq || typeof ordersStore.invoiceSeq !== 'object') ordersStore.invoiceSeq = {};
+  const year = colomboParts(rec.createdAt).year || String(new Date().getFullYear());
+  // Continue after any existing invoice numbers for this year (old data safety).
+  let max = Number(ordersStore.invoiceSeq[year]) || 0;
+  for (const o of ordersStore.orders) {
+    const m = String(o.invoiceNo || '').match(new RegExp('^INV-' + year + '-(\\d+)$', 'i'));
+    if (m) max = Math.max(max, parseInt(m[1], 10));
+  }
+  const next = max + 1;
+  ordersStore.invoiceSeq[year] = next;
+  rec.invoiceNo = `INV-${year}-${String(next).padStart(3, '0')}`;
+  return rec.invoiceNo;
+}
+function invoiceQtyLines(rec) {
+  const agg = new Map();
+  for (const l of rec.lines || []) {
+    const cur = agg.get(l.name) || { name: l.name, qty: 0, price: l.price || 0 };
+    cur.qty += Number(l.qty) || 1; agg.set(l.name, cur);
+  }
+  return [...agg.values()];
+}
+function paymentDetailsFor(rec) {
+  const method = rec.payMethod || '';
+  if (!method) return '';
+  let details = method === 'bank' ? CONFIG.PAYMENT_BANK
+    : method === 'ezcash' ? CONFIG.PAYMENT_EZCASH : CONFIG.PAYMENT_BINANCE;
+  details = String(details).replace(/^💳 \*Payment Details \/ මුදල් ගෙවන විස්තර\*\n\n/, '');
+  if (method === 'binance') details += `\n💵 USDT amount: *${(Number(rec.total || 0) / CONFIG.USDT_RATE_LKR).toFixed(2)} USDT* (Rate: 1 USDT = LKR ${CONFIG.USDT_RATE_LKR})`;
+  return details;
+}
+function methodLabelEn(m) { return m === 'bank' ? 'Bank Transfer' : m === 'ezcash' ? 'Ez Cash' : m === 'binance' ? 'Binance (USDT)' : ''; }
+function invoiceText(rec, kind) {
+  ensureInvoiceNo(rec);
+  const status = kind || rec.status || 'Pending Payment';
+  const items = invoiceQtyLines(rec);
+  const itemLines = items.map((l) => `- Item: ${l.name}\n- Quantity: ${String(l.qty).padStart(2, '0')}`).join('\n');
+  const totalLine = `- Total Amount: LKR ${fmt(rec.total)}.00`;
+  const _cp = colomboParts(rec.createdAt);
+  const head = `INVOICE - DIMUWA BOOST & PREMIUM TOOL SERVICE\nInvoice No: ${rec.invoiceNo}\nOrder ID: ${rec.id}\nDate: ${_cp.date}\nTime: ${_cp.time} (Asia/Colombo)\nContact: ${CONFIG.CONTACT_NUMBERS}`;
+  if (status === 'Pending Payment') {
+    const details = paymentDetailsFor(rec);
+    return `${head}\n\nBill To:\nCustomer: +${String(rec.customer || '').replace(/^\+/, '')}${rec.name && rec.name !== '(website order)' ? `\nName: ${rec.name}` : ''}\n\nOrder Details:\n${itemLines}\n${totalLine}\n\n${details ? `Payment Details (${methodLabelEn(rec.payMethod)}):\n${details}\n\n` : 'Payment Details: payment method එක තෝරපු ගමන් විස්තර එවන්නම්. / Choose a payment method to get the details.\n\n'}Status: Pending Payment\n\nThank you for your business! Please send the payment receipt after transferring.`;
+  }
+  const delivered = status === 'Delivered';
+  const paidWhen = rec.paidAt ? colomboParts(rec.paidAt) : null;
+  const summary = [
+    `- Amount Received: LKR ${fmt(rec.total)}.00`,
+    rec.payMethod ? `- Payment Method: ${methodLabelEn(rec.payMethod)}` : '',
+    rec.paySender ? `- Sender: ${rec.paySender}` : '',
+    rec.payRef ? `- Bank Reference: ${rec.payRef}` : '',
+    paidWhen ? `- Payment Date/Time: ${paidWhen.date} ${paidWhen.time}` : '',
+    `- Narration: ${rec.payNarration || items.map((l) => l.name).join(', ')}`,
+  ].filter(Boolean).join('\n');
+  return `${delivered ? 'PAYMENT CONFIRMED & ORDER DELIVERED ✅' : 'PAYMENT CONFIRMED ✅'}\nDIMUWA BOOST & PREMIUM TOOL SERVICE\nInvoice No: ${rec.invoiceNo}\nOrder ID: ${rec.id}\nDate: ${colomboParts(rec.createdAt).date}\nTime: ${colomboParts(rec.createdAt).time} (Asia/Colombo)\nStatus: PAID${delivered ? ' / DELIVERED' : ''}\n\nPayment Summary:\n${summary}\n\nOrder Details:\n${itemLines}\n${totalLine}${rec.deliveryDetails ? `\n\nYour Account Details:\n${rec.deliveryDetails}` : ''}\n\nThank you for your business! If you need any assistance setting up or logging in, feel free to contact us.\nContact: ${CONFIG.CONTACT_NUMBERS}`;
+}
+// Simple dependency-free PDF (best-effort; text invoice is the mandatory copy).
+function makeInvoicePdf(rec, kind) {
+  const rawLines = invoiceText(rec, kind).replace(/\*/g, '').split('\n');
+  const lines = [];
+  for (const raw of rawLines) {
+    let line = String(raw).replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
+    if (!line) { lines.push(''); continue; }
+    while (line.length > 92) { let cut = line.lastIndexOf(' ', 92); if (cut < 40) cut = 92; lines.push(line.slice(0, cut)); line = line.slice(cut).trim(); }
+    lines.push(line);
+  }
+  const perPage = 46; const pages = [];
+  for (let i = 0; i < lines.length; i += perPage) pages.push(lines.slice(i, i + perPage));
+  if (!pages.length) pages.push(['INVOICE']);
+  const esc = (t) => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const objects = [];
+  const pageIds = pages.map((_, i) => 4 + i * 2);
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + ' 0 R').join(' ')}] /Count ${pages.length} >>`;
+  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  pages.forEach((pageLines, i) => {
+    const contentId = 5 + i * 2;
+    objects[pageIds[i]] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`;
+    let stream = 'BT /F1 11 Tf 50 790 Td 15 TL\n';
+    pageLines.forEach((line, j) => { stream += `${j ? 'T* ' : ''}(${esc(line)}) Tj\n`; });
+    stream += 'ET';
+    objects[contentId] = `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`;
+  });
+  let pdf = '%PDF-1.4\n'; const offsets = [0];
+  for (let id = 1; id < objects.length; id++) {
+    if (!objects[id]) continue;
+    offsets[id] = Buffer.byteLength(pdf, 'latin1');
+    pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
+  }
+  const xrefAt = Buffer.byteLength(pdf, 'latin1');
+  const count = objects.length;
+  pdf += `xref\n0 ${count}\n0000000000 65535 f \n`;
+  for (let id = 1; id < count; id++) pdf += `${String(offsets[id] || 0).padStart(10, '0')} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
+  return Buffer.from(pdf, 'latin1');
+}
+async function sendInvoice(sock, rec, kind, withPdf = true) {
+  if (!sock || !rec) return false;
+  ensureInvoiceNo(rec);
+  try { await sock.sendMessage(rec.jid, { text: invoiceText(rec, kind) }); } catch (e) { console.error('invoice text send fail', e.message); return false; }
+  if (withPdf) {
+    try {
+      await sock.sendMessage(rec.jid, { document: makeInvoicePdf(rec, kind), mimetype: 'application/pdf', fileName: `Invoice ${rec.invoiceNo} - DIMUWA Premium Tool Service.pdf` });
+    } catch (e) { console.error('invoice PDF send fail (text invoice already sent)', e.message); }
+  }
+  return true;
+}
+function isInvoiceAsk(raw) {
+  const low = String(raw || '').toLowerCase();
+  return /\binvoice\b|\bbill\b|\breceipt\b|invois|ඉන්වොයිස්|බිල් එක|බිල්පත|රිසිට්|ரசீது|பில்/.test(low);
+}
+function latestOrderFor(senderNumber) {
+  const num = normalizeNumber(senderNumber);
+  const mine = ordersStore.orders.filter((o) => normalizeNumber(o.customer) === num);
+  return mine.length ? mine[mine.length - 1] : null;
+}
+function parseOwnerInvoiceArgs(rest) {
+  const out = { sender: '', ref: '', narration: '', details: '' };
+  let text = String(rest || '').trim();
+  const grab = (key) => {
+    const m = text.match(new RegExp(key + '=([\\s\\S]+?)(?=\\s+(?:ref|sender|narration|details)=|$)', 'i'));
+    if (m) { text = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).trim(); return m[1].trim(); }
+    return '';
+  };
+  out.ref = grab('ref'); out.sender = grab('sender'); out.narration = grab('narration'); out.details = grab('details');
+  if (!out.details && text) out.details = text;
+  return out;
+}
+
 function parseDurationDays(name) {
   const n = String(name || '');
   let m = n.match(/(\d+)\s*(?:Months?|මාස)/i); if (m) return parseInt(m[1], 10) * 30;
@@ -458,27 +602,39 @@ async function forwardToTeam(sock, rawMsg) {
 }
 const STATUS_SI = { 'Pending Payment': 'ගෙවීම බලාපොරොත්තුවෙන්', 'Paid': 'ගෙවා ඇත', 'Processing': 'සකසමින් පවතී', 'Delivered': 'ලබා දී ඇත' };
 function statusText(lang, rec) {
+  ensureInvoiceNo(rec);
   const lines = (rec.lines || []).map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
   const st = lang === 'si' ? (STATUS_SI[rec.status] || rec.status) : rec.status;
   return lang === 'si'
-    ? `🧾 *Order ${rec.id}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total එක: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`
-    : `🧾 *Order ${rec.id}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`;
+    ? `🧾 *Order ${rec.id}*\n🧾 Invoice: *${rec.invoiceNo}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total එක: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`
+    : `🧾 *Order ${rec.id}*\n🧾 Invoice: *${rec.invoiceNo}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`;
 }
-async function setOrderStatus(sock, rec, status, notifyCustomer = true) {
+async function setOrderStatus(sock, rec, status, notifyCustomer = true, opts = {}) {
   if (!rec || !STATUSES.includes(status)) return false;
+  ensureInvoiceNo(rec);
+  if (opts.sender) rec.paySender = opts.sender;
+  if (opts.ref) rec.payRef = opts.ref;
+  if (opts.narration) rec.payNarration = opts.narration;
+  if (opts.details) rec.deliveryDetails = opts.details;
   rec.status = status;
-  if (status === 'Paid') rec.paidAt = new Date().toISOString();
+  if (status === 'Paid' && !rec.paidAt) rec.paidAt = new Date().toISOString();
+  if (status === 'Delivered' && !rec.paidAt) rec.paidAt = new Date().toISOString();
   if (status === 'Delivered') {
     rec.deliveredAt = new Date().toISOString();
     const days = (rec.lines || []).map((l) => parseDurationDays(l.name)).filter(Boolean)[0];
     if (days) rec.expiryDate = new Date(Date.now() + days * 86400000).toISOString();
   }
   saveOrders();
+  if (status === 'Delivered') { try { const _s = sessions.get(rec.jid); if (_s) clearCustomerContext(_s); } catch (e) {} }
   if (notifyCustomer && sock) {
-    const msg = rec.lang === 'si'
-      ? `📌 ඔබේ Order *${rec.id}* එකේ status එක: *${STATUS_SI[status] || status}*`
-      : `📌 Your order *${rec.id}* status: *${status}*`;
-    try { await sock.sendMessage(rec.jid, { text: withWebsite(msg) }); } catch (e) { console.error('status notify fail', e.message); }
+    if (status === 'Paid' || status === 'Delivered') {
+      await sendInvoice(sock, rec, status, true);
+    } else {
+      const msg = rec.lang === 'si'
+        ? `📌 ඔබේ Order *${rec.id}* එකේ status එක: *${STATUS_SI[status] || status}*`
+        : `📌 Your order *${rec.id}* status: *${status}*`;
+      try { await sock.sendMessage(rec.jid, { text: withWebsite(msg) }); } catch (e) { console.error('status notify fail', e.message); }
+    }
   }
   if (status === 'Paid') await tryAutoDeliver(sock, rec);
   return true;
@@ -486,21 +642,17 @@ async function setOrderStatus(sock, rec, status, notifyCustomer = true) {
 async function tryAutoDeliver(sock, rec) {
   if (!sock || !rec || rec.autoDelivered) return;
   let deliveredAll = (rec.lines || []).length > 0;
+  const autoDetails = [];
   for (const line of rec.lines || []) {
     const key = Object.keys(stockStore).find((k) => !k.startsWith('_') && Array.isArray(stockStore[k]) && stockStore[k].length &&
       (k === line.name || line.name.includes(k) || k.includes(line.name)));
     if (!key) { deliveredAll = false; continue; }
     const secret = stockStore[key].shift(); saveStock();
-    const msg = rec.lang === 'si'
-      ? `✅ ඔබේ Order *${rec.id}* එක ready!\n📦 ${line.name}\n🔑 ${secret}\n
-ස්තූතියි!`
-      : `✅ Your order *${rec.id}* is ready!\n📦 ${line.name}\n🔑 ${secret}\n
-Thank you!`;
-    try { await sock.sendMessage(rec.jid, { text: withWebsite(msg) }); } catch (e) { console.error('auto deliver fail', e.message); deliveredAll = false; }
+    autoDetails.push(`- ${line.name}: ${secret}`);
   }
   if (deliveredAll) {
     rec.autoDelivered = true; saveOrders();
-    await setOrderStatus(sock, rec, 'Delivered', false);
+    await setOrderStatus(sock, rec, 'Delivered', true, { details: autoDetails.join('\n') });
     await notifyTeam(sock, `🤖 Auto-delivered order ${rec.id} (stock එකෙන් යැව්වා).`);
   }
 }
@@ -659,6 +811,16 @@ function getSession(jid) {
   if (!s.rate) s.rate = { times: [], lastRaw: '', lastAt: 0, throttledAt: 0 };
   s.ts = Date.now();
   return s;
+}
+// v4: after Delivered/completed, forget old order/product/payment context so
+// normal chat starts fresh (keep only customer name + language).
+function clearCustomerContext(s) {
+  if (!s) return;
+  const name = s.mem && s.mem.name;
+  s.mem = { lastProductId: null, lastTopic: null, lastIntent: null, name: name || '', posterSentFor: null, history: [] };
+  s.step = 'main'; s.view = null; s.cart = []; s.selected = []; s.order = null;
+  s.report = null; s.payMethod = null; s.pendingIntent = null; s.entryIntent = false;
+  s.productId = null; s.group = null; s.discount = null; s.paymentStepAt = null;
 }
 const t = (s) => T[s.lang];
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
@@ -1295,7 +1457,14 @@ async function showMethodDetails(sock, jid, s, method) {
   const details = method === 'bank' ? CONFIG.PAYMENT_BANK
     : method === 'ezcash' ? CONFIG.PAYMENT_EZCASH
     : CONFIG.PAYMENT_BINANCE + `\n${DIV}\n${x.usdtLine(usdt, fmt(total))}`;
-  const msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${o.id ? x.orderIdLine(o.id) + '\n' : ''}💰 *${x.total}: LKR ${fmt(total)}*\n${DIV}\n${details}\n${DIV}\n${x.payNow}`);
+  if (rec) {
+    const firstForMethod = rec.invoiceSentMethod !== method;
+    await sendInvoice(sock, rec, 'Pending Payment', firstForMethod);
+    rec.invoiceSentMethod = method; saveOrders();
+  } else {
+    await sendText(sock, jid, withWebsite(`${x.summaryTitle}\n${DIV}\n💰 *${x.total}: LKR ${fmt(total)}*\n${DIV}\n${details}`));
+  }
+  const msg = withWebsite(x.payNow);
   const buttons = [{ id: 'paid', label: x.paid }, { id: 'contactseller', label: x.contactSeller }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
@@ -1393,7 +1562,7 @@ async function finishOrder(sock, jid, s, senderNumber, proofText, rawMsg, opts) 
     if (s.payMethod) rec.payMethod = s.payMethod;
     saveOrders();
   }
-  const ownerMsg = `🛒 *NEW ORDER ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n👤 Name: ${o.name}\n📱 Customer: ${senderNumber}\n📦 Items:\n${lines}\n💰 Total: LKR ${fmt(o.total)}\n📝 Details: ${o.details}\n💳 Payment: customer says PAID${s.payMethod ? ' (' + x.methodName(s.payMethod) + ')' : ''}\n🧾 Proof: ${proofText || '(screenshot below)'}\n⚠️ ${NOTICE.en}\nStatus mark කරන්න: .paid ${rec ? rec.id : ''} | .processing ${rec ? rec.id : ''} | .delivered ${rec ? rec.id : ''}`;
+  const ownerMsg = `🛒 *NEW ORDER ${rec ? rec.id : ''} — ${CONFIG.BOT_NAME}*\n👤 Name: ${o.name}\n📱 Customer: ${senderNumber}\n📦 Items:\n${lines}\n💰 Total: LKR ${fmt(o.total)}\n📝 Details: ${o.details}\n💳 Payment: customer says PAID${s.payMethod ? ' (' + x.methodName(s.payMethod) + ')' : ''}\n🧾 Proof: ${proofText || '(screenshot below)'}\n⚠️ ${NOTICE.en}\nInvoice: ${rec ? ensureInvoiceNo(rec) : ''}\nStatus mark කරන්න: .paid ${rec ? rec.id : ''} | .processing ${rec ? rec.id : ''} | .delivered ${rec ? rec.id : ''} <account details>\nSender/ref: .paid ${rec ? rec.id : ''} sender=<name> ref=<reference>`;
   await notifyTeam(sock, ownerMsg);
   if (rawMsg && rawMsg.message && (rawMsg.message.imageMessage || rawMsg.message.documentMessage)) await forwardToTeam(sock, rawMsg);
   orderCount++;
@@ -1526,7 +1695,7 @@ async function route(sock, jid, s, id, senderNumber) {
   }
   if (id === 'paid') {
     if (!s.order || !s.order.total) return showMainMenu(sock, jid, s); // stale button guard
-    s.step = 'paymentProof';
+    s.step = 'paymentProof'; s.paymentStepAt = Date.now();
     return sendText(sock, jid, x.askProof);
   }
   if (id === 'contactseller') {
@@ -1771,7 +1940,7 @@ function detectLang(raw) {
   if (/[\u0D80-\u0DFF]/.test(t)) return 'si';            // Sinhala script
   if (/[\u0B80-\u0BFF]/.test(t)) return 'ta';            // Tamil script
   const low = ' ' + t.toLowerCase() + ' ';
-  const singlish = [' machan ',' mata ',' oyata ',' oya ',' kohomada ',' kiyada ',' kiyda ',' ganne ',' ganna ',' oni ',' one ',' thiyenawada ',' thiyenawa ',' karanna ',' karala ',' ewanna ',' denna ',' balanna ',' hadala ',' salli ',' gewwa ',' gewala ',' awulak ',' prashnayak ',' udaw ',' sthuthi ',' hari ',' neda ',' puluwanda ',' puluwan ',' mokadda ',' monawada ',' kohenda ',' ai ',' eka ',' meka ',' ara ',' dan ',' passe ',' issella ',' feedback denna',' feedback ewanna'];
+  const singlish = [' machan ',' mata ',' oyata ',' oya ',' kohomada ',' kiyada ',' kiyda ',' ganne ',' ganna ',' oni ',' one ',' thiyenawada ',' thiyenawa ',' karanna ',' karala ',' ewanna ',' denna ',' balanna ',' hadala ',' salli ',' gewwa ',' gewala ',' awulak ',' prashnayak ',' udaw ',' sthuthi ',' hari ',' neda ',' puluwanda ',' puluwan ',' mokadda ',' monawada ',' kohenda ',' ai ',' eka ',' meka ',' ara ',' dan ',' passe ',' issella ',' aluth ',' aluthen ',' monada ',' ewa ',' feedback denna',' feedback ewanna'];
   if (singlish.some((w) => low.includes(w))) return 'singlish';
   if (/[a-z]/i.test(t)) return 'en';
   return 'en';
@@ -2140,6 +2309,36 @@ function v3Analyze(s, raw, low, lang, product) {
   return null;
 }
 
+// v4: newest products intent — "අලුත් stock මොනවද", "aluth ewa", "new products"
+const NEW_PRODUCT_IDS = ['amazonprime','zoom','codex','duolingo','googleflow','spotify'];
+function isNewProductsAsk(raw) {
+  const low = kwNorm(raw);
+  if (!low) return false;
+  const newWord = kwHas(low, ['අලුත්','අලුතෙන්','අලුත','aluth','aluthen','aluthin','new','newest','latest','පුදුම','புதிய','puthiya']);
+  if (!newWord) return false;
+  // a named old product + "new" (e.g. renewal) is not this intent unless asking list
+  if (kwHas(low, ['stock','product','products','ඒවා','ewa','මොනවද','monada','monawada','තියෙන්නේ','thiyenne','list','items','ආවා','awa','add','දාලා','dala'])) return true;
+  return low.split(' ').length <= 3; // "අලුත් ඒවා" / "aluth ewa" / "new ones"
+}
+function newProductsText(lang) {
+  const lines = NEW_PRODUCT_IDS.map(id => productById(id)).filter(Boolean).map(p => {
+    const items = (p.items || []).map(i => `${i.name} — LKR ${fmt(i.price)}`).join(' · ');
+    return `• *${p.name}*${items ? '\n  ' + items : ' — LKR ' + fmt(minPrice(p))}`;
+  }).join('\n');
+  const head = kwL(lang,'🆕 *අලුතෙන් stock වුණු products*','🆕 *Aluthen stock wunu products*','🆕 *Newly stocked products*','🆕 *புதிய products*');
+  const foot = kwL(lang,'\n\n🛍️ ඕනි එකේ නම එවන්න, order කරන්න උදව් කරන්නම්.','\n\n🛍️ Oni eke nama ewanna, order karanna udaw karannam.','\n\n🛍️ Send the name you want and I will help you order.','\n\n🛍️ வேண்டிய பெயரை அனுப்பவும்.');
+  return head + '\n' + DIV + '\n' + lines + foot;
+}
+// v4: pure greeting/small-talk detection (before menu / stale context)
+function smallTalkKind(raw) {
+  const low = kwNorm(raw);
+  if (!low || low.split(' ').length > 6) return null;
+  if (kwHas(low, KW_INTENTS.greeting) && !kwProduct(raw)) return 'greeting';
+  if (kwHas(low, KW_INTENTS.thanks)) return 'thanks';
+  if (kwHas(low, KW_INTENTS.bye)) return 'bye';
+  for (const [kind, words] of SMALLTALK) if (kwHas(low, words)) return kind;
+  return null;
+}
 // Returns {intent, product, text} or {intent:'showProduct'|'report'|'menu'|'products', product}
 // or null when nothing matched (caller decides fallback / AI).
 function kwAnalyze(s, raw) {
@@ -2149,10 +2348,19 @@ function kwAnalyze(s, raw) {
   const product = kwProduct(raw);
   const has = (n) => kwIntent(low, n);
 
+  // v4 priority: new-products + normal chat BEFORE stale memory/payment/product fallback
+  if (isNewProductsAsk(raw)) return { intent: 'new-products', product: null, text: newProductsText(lang) };
+  const _st = smallTalkKind(raw);
+  if (_st === 'greeting') return { intent: 'greeting', product: null };
+  if (_st && _st !== 'yes') {
+    if (_st === 'thanks' || _st === 'bye') { /* handled below with same wording */ }
+    else { const text = smallTalkReply(_st, lang, s); if (text) return { intent: 'smalltalk-' + _st, product: null, text }; }
+  }
   // Boost quantity (followers/views/likes + number) — before generic order
   const boost = kwBoostReply(s, raw, low, lang, product);
   if (boost && (/\d/.test(low) || kwHas(low, ['boost', 'බූස්ට්']))) return { intent: 'boost', product, text: boost };
 
+  if (!product && has('stock') && kwHas(low, ['මොනවද','monada','monawada','තියෙන්නේ','thiyenne','products','list'])) return { intent: 'products', product: null };
   const v3 = v3Analyze(s, raw, low, lang, product);
   if (v3) { if (v3.product) { memOf(s).lastProductId = v3.product.id; memOf(s).lastTopic = v3.product.name; } memOf(s).lastIntent = v3.intent; return v3; }
 
@@ -2328,9 +2536,9 @@ async function kwHandle(sock, jid, s, raw, senderNumber) {
   if (!s.langChosen) { s.lang = (lang === 'en' || lang === 'ta') ? 'en' : 'si'; s.langChosen = true; }
   if (r.intent === 'greeting') {
     await sendText(sock, jid, kwL(lang,
-      '🙏 ආයුබෝවන්! DIMUWA PREMIUM TOOL SERVICE එකට සාදරයෙන් පිළිගන්නවා.\nමොනවද ඕනි? Product එකේ නම එවන්න (උදා: *Netflix*), නැත්තම් *menu* එවන්න.',
-      '🙏 Ayubowan! DIMUWA PREMIUM TOOL SERVICE ekata sadarayen piligannawa.\nMonawada oni? Product eke nama ewanna (uda: *Netflix*), nathnam *menu* ewanna.',
-      '🙏 Welcome to DIMUWA PREMIUM TOOL SERVICE!\nWhat do you need? Send a product name (e.g. *Netflix*) or *menu*.',
+      '😊 ආයුබෝවන්! කොහොමද? මම හොඳින්.\nමොනවද ඕනි අද? Product එකේ නම එවන්න (උදා: *Netflix*), නැත්තම් *menu* එවන්න.',
+      '😊 Ayubowan! Kohomada? Mama hodain.\nMonawada oni ada? Product eke nama ewanna (uda: *Netflix*), nathnam *menu* ewanna.',
+      '😊 Hi! How are you? I am good.\nWhat do you need today? Send a product name (e.g. *Netflix*) or *menu*.',
       '🙏 வணக்கம்! DIMUWA PREMIUM TOOL SERVICE.\nProduct பெயரை அனுப்பவும் (உதா: *Netflix*) அல்லது *menu*.'));
     return true;
   }
@@ -2398,7 +2606,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     if (lower === '.orders') {
       const recent = ordersStore.orders.slice(-10).reverse();
       if (!recent.length) return sendText(sock, jid, 'No orders yet.');
-      return sendText(sock, jid, '🧾 *Recent orders*\n' + recent.map((o) => `${o.id} | ${o.status} | LKR ${fmt(o.total)} | ${o.customer}`).join('\n'));
+      return sendText(sock, jid, '🧾 *Recent orders*\n' + recent.map((o) => `${o.id} | ${ensureInvoiceNo(o)} | ${o.status} | LKR ${fmt(o.total)} | ${o.customer}`).join('\n'));
     }
     if (lower.startsWith('.pause ') || lower.startsWith('.resume ')) {
       const doPause = lower.startsWith('.pause ');
@@ -2430,13 +2638,18 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       const inCfg = (CONFIG.IGNORED_NUMBERS || []).map(normalizeNumber).includes(target);
       return sendText(sock, jid, `✅ ${target} ට bot එක ON කළා.${inCfg ? '\n⚠️ හැබැයි මේ number එක code එකේ CONFIG.IGNORED_NUMBERS එකෙත් තියෙනවා — ඒක අයින් කරනකම් bot එක වැඩ කරන්නේ නැහැ.' : ''}`);
     }
-    const stMatch = lower.match(/^\.(paid|processing|delivered)\s+(dmw-\d+)$/);
+    const stMatch = raw.match(/^\.(paid|processing|delivered)\s+((?:dmw-\d+)|(?:inv-\d{4}-\d+))(?:\s+([\s\S]+))?$/i);
     if (stMatch) {
       const rec = getOrder(stMatch[2]);
       if (!rec) return sendText(sock, jid, 'Order not found: ' + stMatch[2].toUpperCase());
       const map = { paid: 'Paid', processing: 'Processing', delivered: 'Delivered' };
-      await setOrderStatus(sock, rec, map[stMatch[1]]);
-      return sendText(sock, jid, `✅ ${rec.id} → ${rec.status}`);
+      const cmd = stMatch[1].toLowerCase();
+      const args = parseOwnerInvoiceArgs(stMatch[3] || '');
+      const opts = cmd === 'delivered'
+        ? { sender: args.sender, ref: args.ref, narration: args.narration, details: args.details }
+        : { sender: args.sender, ref: args.ref, narration: args.narration };
+      await setOrderStatus(sock, rec, map[cmd], true, opts);
+      return sendText(sock, jid, `✅ ${rec.id} (${ensureInvoiceNo(rec)}) → ${rec.status}\n🧾 Invoice text + PDF customer ට යැව්වා.`);
     }
     if (lower.startsWith('.code')) {
       const parts = raw.trim().split(/\s+/);
@@ -2467,7 +2680,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       s.pendingBroadcast = arg;
       return sendText(sock, jid, `📣 *Broadcast preview* (${targets.length} customers)\n${DIV}\n${arg}\n\nConfirm කරන්න: .broadcast confirm\nCancel: .broadcast cancel`);
     }
-    return sendText(sock, jid, 'Owner commands: .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> | .processing <id> | .delivered <id> | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
+    return sendText(sock, jid, 'Owner commands: .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> [sender=<name> ref=<ref>] | .processing <id> | .delivered <id> [account details] | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
   }
 
   // ---- ⏸️ temporary pause (human takeover / customer "off" / owner .pause) ----
@@ -2494,13 +2707,31 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   }
   // rebuild: remember customer's language for free-text replies
   if (raw) { const dl = detectLang(raw); s.detectedLang = dl; if (dl === 'si' || dl === 'singlish') { /* keep menu lang */ } }
+  // v4: stale payment step must not trap normal chat. New-topic messages
+  // (greeting/small talk/new stock/feedback/price/product question) escape it;
+  // only an actual payment claim / slip stays in paymentProof.
+  if (s.step === 'paymentProof' && raw && !incoming.hasImage && !incoming.hasDocument) {
+    const _stale = !s.paymentStepAt || (Date.now() - s.paymentStepAt > 30 * 60 * 1000);
+    const _newTopic = isNewProductsAsk(raw) || smallTalkKind(raw) || isFeedbackAsk(raw)
+      || (kwProduct(raw) && !isPaymentClaim(raw))
+      || kwIntent(kwNorm(raw), 'price') || kwIntent(kwNorm(raw), 'stock');
+    if (_newTopic || (_stale && !isPaymentClaim(raw))) { s.step = 'main'; s.paymentStepAt = null; }
+  }
+  if (['payment','payMethod'].includes(s.step) && raw && (isNewProductsAsk(raw) || smallTalkKind(raw))) s.step = 'main';
+  // v5: customer asks invoice/bill/receipt -> resend latest own invoice (text + PDF)
+  if (raw && isInvoiceAsk(raw) && !['orderName','orderDetails','reportProblem','search'].includes(s.step)) {
+    const rec = latestOrderFor(senderNumber);
+    if (!rec) return sendText(sock, jid, withWebsite(kwL(s.detectedLang || s.lang, '🧾 තවම order එකක් නැහැ, invoice එකක් නැහැ. Product එකක් order කළාම invoice එක එවන්නම්.', '🧾 Thawama order ekak na, invoice ekak na. Product ekak order kalama invoice eka ewannam.', '🧾 No order yet, so no invoice. Place an order and I will send the invoice.', '🧾 இன்னும் order இல்லை, invoice இல்லை.')));
+    await sendInvoice(sock, rec, rec.status, true);
+    return;
+  }
   // rebuild: feedback request in any language (not while typing name/details/report)
   if (raw && isFeedbackAsk(raw) && !['orderName','orderDetails','reportProblem','paymentProof','search'].includes(s.step)) {
     return showFeedback(sock, jid, s, s.detectedLang || s.lang);
   }
   // rebuild: payment claim by TEXT never confirms payment — ask for slip photo/PDF only
   if (raw && isPaymentClaim(raw) && ['payment','payMethod'].includes(s.step)) {
-    s.step = 'paymentProof';
+    s.step = 'paymentProof'; s.paymentStepAt = Date.now();
     return sendText(sock, jid, withWebsite(x.askProof));
   }
   if (raw && isPaymentClaim(raw) && s.step === 'paymentProof') {
@@ -2512,9 +2743,10 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   // order IDs, website orders, and current-screen selections are untouched.
   if (raw && !incoming.buttonId && !/^ORDER:/i.test(raw) && !/DMW-\d+/i.test(raw)
       && !['orderName','orderDetails','reportProblem','paymentProof','search','trackAsk'].includes(s.step)
+      && !isInvoiceAsk(raw) && !/INV-\d{4}-\d+/i.test(raw)
       && !/^\d+$/.test(raw.trim())
       && !['menu','මෙනු','back','ආපහු','පස්සට','off','stop','start','/start','done','paid','ගෙව්වා'].includes(lower)
-      && !(isGreeting(raw) && !s.langChosen && raw.trim().split(/\s+/).length <= 2)) {
+      ) {
     const _kwQuestion = looksLikeQuestion(raw) || kwIntent(kwNorm(raw), 'payment') || kwIntent(kwNorm(raw), 'delivery') || kwIntent(kwNorm(raw), 'warranty');
     const _kwSelectionStep = ['list','packages','itemDetail','confirm','payMethod','payment'].includes(s.step);
     if (!_kwSelectionStep || _kwQuestion || !matchWordChoice(s, raw)) {
@@ -2536,7 +2768,8 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   if (s.step === 'paymentProof') {
     const isPdfSlip = !!incoming.hasDocument && (/pdf/i.test(incoming.documentMime || '') || /\.pdf$/i.test(incoming.documentName || ''));
     if (incoming.hasImage || isPdfSlip) return verifySlip(sock, jid, s, senderNumber, incoming);
-    if (['menu', 'මෙනු', 'hi', 'hello', 'start', '/start'].includes(lower)) { s.cart = []; s.selected = []; return showMainMenu(sock, jid, s); }
+    if (['menu', 'මෙනු', 'start', '/start'].includes(lower)) { s.cart = []; s.selected = []; s.step='main'; s.paymentStepAt=null; return showMainMenu(sock, jid, s); }
+    if (['hi','hello','hey','kohomada','කොහොමද'].includes(lower)) { s.step='main'; s.paymentStepAt=null; if (await kwHandle(sock, jid, s, raw, senderNumber)) return; }
     if (raw === '0' || ['back', 'ආපහු', 'පස්සට'].includes(lower)) {
       return s.payMethod ? showMethodDetails(sock, jid, s, s.payMethod) : showPayMethod(sock, jid, s);
     }
@@ -2574,14 +2807,17 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   // greeting → normal flow | product name → product details | anything else → bilingual intent choice.
   // (Order-ID tracking messages skip this and fall through to the tracking logic below.)
   if (!s.langChosen && s.step === 'langChoice' && !/DMW-\d+/i.test(raw)) {
-    if (isGreeting(raw)) return showLanguageChoice(sock, jid, s);
+    if (isGreeting(raw) || smallTalkKind(raw)) { if (await kwHandle(sock, jid, s, raw, senderNumber)) return; return showLanguageChoice(sock, jid, s); }
     const entryProduct = matchProductName(raw);
     if (entryProduct) return showProductEntry(sock, jid, s, entryProduct);
     return showEntryIntentChoice(sock, jid, s);
   }
 
   // ---- global shortcuts ----
-  if (['hi', 'hello', 'menu', 'start', 'හලෝ', 'ආයුබෝවන්', '/start', 'පටන්'].includes(lower)) {
+  if (['hi', 'hello', 'hey', 'හලෝ', 'ආයුබෝවන්', 'ayubowan', 'kohomada', 'කොහොමද'].includes(lower)) {
+    if (await kwHandle(sock, jid, s, raw, senderNumber)) return;
+  }
+  if (['menu', 'start', '/start', 'පටන්', 'මෙනු'].includes(lower)) {
     s.cart = []; s.selected = [];
     // New sessions start with language choice; mid-session "menu" keeps chosen language.
     return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
@@ -2630,7 +2866,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   }
 
   // ---- order tracking by ID (typed anywhere) ----
-  const idMatch = raw.match(/DMW-\d+/i);
+  const idMatch = raw.match(/DMW-\d+|INV-\d{4}-\d+/i);
   if (idMatch && s.step !== 'orderName' && s.step !== 'orderDetails' && s.step !== 'reportProblem') {
     const rec = getOrder(idMatch[0]);
     if (rec && (normalizeNumber(rec.customer) === normalizeNumber(senderNumber) || senderNumber === CONFIG.OWNER_NUMBER)) { s.step = 'main'; return sendText(sock, jid, withWebsite(statusText(s.lang, rec))); }
@@ -3107,7 +3343,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v3 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v5 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3306,4 +3542,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession };
+module.exports = { handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession };
