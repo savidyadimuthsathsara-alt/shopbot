@@ -378,6 +378,19 @@
     <section class="section">
       <div class="section-title"><h2>🛒 Orders</h2><span>Order date &amp; full details</span></div>
       <div class="card table-card">
+        <div class="filter-row" style="margin-bottom:14px">
+          <input id="mNum" placeholder="Customer number 07xxxxxxxx" inputmode="tel">
+          <input id="mItem" class="grow" placeholder="Item (උදා: Netflix 01 Month)">
+          <input id="mAmt" placeholder="Amount LKR" inputmode="numeric" style="max-width:140px">
+          <select id="mMethod">
+            <option value="">Payment method…</option>
+            <option value="bank">Bank Transfer</option>
+            <option value="ezcash">Ez Cash</option>
+            <option value="binance">Binance (USDT)</option>
+          </select>
+          <button class="btn gold" onclick="addManualOrder()">🧾 MANUAL ORDER + INVOICE</button>
+        </div>
+        <p class="muted small" style="margin-bottom:14px">Online ඉඳලා ඔයාම reply කරලා ගත්ත order එක මෙතනින් දාන්න — dashboard එකට save වෙලා invoice text + PDF customer ට යනවා. WhatsApp එකෙන් නම්: <b>.order 0771234567 Netflix 01 Month 900</b></p>
         <div class="filter-row">
           <select id="fStatus" onchange="renderOrders()">
             <option value="">All statuses</option>
@@ -700,6 +713,17 @@ function renderIgnored(d){
 function renderStock(d){
   const rows = Object.entries(d.stock || {}).filter(([k]) => !k.startsWith('_'));
   $('stockBody').innerHTML = rows.map(([k,v]) => '<tr><td>' + esc(k) + '</td><td><b>' + (Array.isArray(v) ? v.length : 0) + '</b></td></tr>').join('') || '<tr><td colspan="2" class="muted">Stock නැහැ</td></tr>';
+}
+
+async function addManualOrder(){
+  const customer = $('mNum').value.trim(), item = $('mItem').value.trim(), amount = $('mAmt').value.trim(), method = $('mMethod').value;
+  if (!customer || !item) { toast('Number එකයි item එකයි දාන්න', 'error'); return; }
+  try {
+    const r = await api('/api/orders/manual', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ customer, item, amount: amount === '' ? null : Number(amount.replace(/[^0-9.]/g,'')), method }) });
+    if (r && r.ok) { toast(r.order.id + ' save කළා — invoice ' + (r.invoiceSent ? 'යැව්වා' : 'යවන්න බැරි වුණා'), r.invoiceSent ? 'success' : 'error'); $('mNum').value=''; $('mItem').value=''; $('mAmt').value=''; $('mMethod').value=''; }
+    else toast((r && r.error) || 'Manual order එක දාන්න බැරි වුණා', 'error');
+  } catch(e) { toast('Manual order එක දාන්න බැරි වුණා', 'error'); }
+  loadAll();
 }
 async function setStatus(id, status){
   try {

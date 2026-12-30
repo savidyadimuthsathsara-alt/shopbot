@@ -734,6 +734,89 @@ function parseOwnerInvoiceArgs(rest) {
   return out;
 }
 
+// ---------- 🧾 manual orders (2026-12-30 v11) ----------
+// Dimuth online ඉඳලා තමන්ම reply කරලා ගන්න order එකත් dashboard එකටම
+// save කරලා invoice text + PDF customer ට යවන්න. Owner command:
+//   .order 0771234567 Netflix 01 Month 900
+//   .order 94771234567 Canva 1 Year LKR 500 bank
+//   .invoice 0771234567 Netflix 01 Month        (මිල catalog එකෙන්)
+// Optional: name=<name> method=bank|ezcash|binance qty=2 amount=900
+function parseManualOrder(raw) {
+  let text = String(raw || '').replace(/^\.(order|invoice)\b/i, '').trim();
+  const out = { customer: '', item: '', amount: null, qty: 1, method: '', name: '' };
+  const grab = (key) => {
+    const m = text.match(new RegExp(key + '=([\\s\\S]+?)(?=\\s+(?:name|method|qty|amount|total|price)=|$)', 'i'));
+    if (m) { text = (text.slice(0, m.index) + ' ' + text.slice(m.index + m[0].length)).trim(); return m[1].trim(); }
+    return '';
+  };
+  out.name = grab('name');
+  const mQty = grab('qty'); if (mQty) out.qty = Math.max(1, parseInt(mQty, 10) || 1);
+  const mAmt = grab('amount') || grab('total') || grab('price');
+  if (mAmt) out.amount = Number(String(mAmt).replace(/[^0-9.]/g, '')) || null;
+  let mMethod = grab('method').toLowerCase();
+  // customer number: first phone-like token (07x / 94x / +94x, spaces/dashes ok)
+  const phone = text.match(/(?:\+?94|0)?[\s-]?7\d(?:[\s-]?\d){7}\b/) || text.match(/\+?\d[\d\s-]{8,14}\d/);
+  if (phone) { out.customer = normalizeNumber(phone[0]); text = (text.slice(0, phone.index) + ' ' + text.slice(phone.index + phone[0].length)).trim(); }
+  // payment method words anywhere
+  const methodWords = [[/\b(bank|boc|peoples|people's)\b/i, 'bank'], [/\b(ez\s?cash)\b/i, 'ezcash'], [/\b(binance|usdt)\b/i, 'binance']];
+  for (const [re, val] of methodWords) if (re.test(text) || re.test(mMethod)) { out.method = val; text = text.replace(re, ' '); break; }
+  if (!out.method && ['bank','ezcash','binance'].includes(mMethod)) out.method = mMethod;
+  // qty like x2 / 2x at end
+  const qm = text.match(/(?:^|\s)(?:x\s?(\d+)|(\d+)\s?x)\s*$/i);
+  if (qm) { out.qty = Math.max(1, parseInt(qm[1] || qm[2], 10) || 1); text = text.slice(0, qm.index).trim(); }
+  // amount: LKR/Rs prefixed, else trailing number >= 50 (item durations like
+  // "01 Month" / "5000 followers" are not at the very end after the item)
+  if (out.amount == null) {
+    const pref = text.match(/\b(?:lkr|rs\.?)\s*([\d,]+(?:\.\d+)?)/i);
+    if (pref) { out.amount = Number(pref[1].replace(/,/g, '')); text = (text.slice(0, pref.index) + ' ' + text.slice(pref.index + pref[0].length)).trim(); }
+  }
+  if (out.amount == null) {
+    const trail = text.match(/\s([\d,]{2,}(?:\.\d+)?)\s*$/);
+    if (trail && Number(trail[1].replace(/,/g, '')) >= 50) { out.amount = Number(trail[1].replace(/,/g, '')); text = text.slice(0, trail.index).trim(); }
+  }
+  out.item = text.replace(/\s+/g, ' ').replace(/^[-–—:]+|[-–—:]+$/g, '').trim();
+  // catalog match: canonical item name + price when amount not given
+  if (out.item) {
+    try {
+      const prod = kwProduct(out.item);
+      const hit = prod ? kwMatchItem(prod, out.item) : null;
+      if (hit && hit.item) {
+        if (out.amount == null) out.amount = (Number(hit.item.price) || 0) * out.qty;
+        out.item = hit.item.name;
+      }
+    } catch (e) { /* free-text item is fine */ }
+  }
+  return out;
+}
+async function createManualOrder(sock, opts) {
+  const customer = normalizeNumber(opts && opts.customer);
+  const item = String((opts && opts.item) || '').trim();
+  const qty = Math.max(1, parseInt(opts && opts.qty, 10) || 1);
+  let amount = Number(opts && opts.amount);
+  const method = ['bank','ezcash','binance'].includes(String((opts && opts.method) || '').toLowerCase())
+    ? String(opts.method).toLowerCase() : '';
+  if (!customer || customer.length < 9) throw new Error('Customer number එක වැරදියි. උදා: .order 0771234567 Netflix 01 Month 900');
+  if (!item) throw new Error('Item එක දාන්න. උදා: .order 0771234567 Netflix 01 Month 900');
+  if (!amount || amount <= 0) throw new Error('මිල දාන්න (catalog item එකක් නම් මිල නැතුවත් පුළුවන්). උදා: .order 0771234567 Netflix 01 Month 900');
+  const rec = {
+    id: 'DMW-' + (ordersStore.nextId++),
+    customer, jid: customer + '@s.whatsapp.net',
+    name: String((opts && opts.name) || '').trim(),
+    lines: [{ name: item, qty, price: Math.round((amount / qty) * 100) / 100 }],
+    total: amount, details: 'Manual order (owner)', status: 'Pending Payment', source: 'manual',
+    createdAt: new Date().toISOString(), paidAt: null, deliveredAt: null, expiryDate: null,
+    proofText: '', hasProofImage: false, proofAt: null,
+    payMethod: method, hasSlip: false, slipType: '', slipAt: null, slipStatus: '',
+    verifiedAmount: null, verifiedMethod: '', abandonReminded: false, renewalReminded: false, lang: 'si',
+    invoiceNo: null, paySender: '', payRef: '', payNarration: '', deliveryDetails: '', invoiceSentMethod: method,
+  };
+  ensureInvoiceNo(rec);
+  ordersStore.orders.push(rec); saveOrders();
+  let sent = false;
+  if (sock && (!opts || opts.send !== false)) sent = await sendInvoice(sock, rec, 'Pending Payment', true);
+  return { rec, sent };
+}
+
 function parseDurationDays(name) {
   const n = String(name || '');
   let m = n.match(/(\d+)\s*(?:Months?|මාස)/i); if (m) return parseInt(m[1], 10) * 30;
@@ -2933,7 +3016,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     if (lower === '.orders') {
       const recent = ordersStore.orders.slice(-10).reverse();
       if (!recent.length) return sendText(sock, jid, 'No orders yet.');
-      return sendText(sock, jid, '🧾 *Recent orders*\n' + recent.map((o) => `${o.id} | ${ensureInvoiceNo(o)} | ${o.status} | LKR ${fmt(o.total)} | ${o.customer}`).join('\n'));
+      return sendText(sock, jid, '🧾 *Recent orders*\n' + recent.map((o) => `${o.id} | ${ensureInvoiceNo(o)} | ${o.status} | LKR ${fmt(o.total)} | ${o.customer} | ${o.source || 'bot'}`).join('\n'));
     }
     if (lower.startsWith('.pause ') || lower.startsWith('.resume ')) {
       const doPause = lower.startsWith('.pause ');
@@ -2964,6 +3047,15 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       ignoredNumbers = ignoredNumbers.filter((n) => n !== target); saveData();
       const inCfg = (CONFIG.IGNORED_NUMBERS || []).map(normalizeNumber).includes(target);
       return sendText(sock, jid, `✅ ${target} ට bot එක ON කළා.${inCfg ? '\n⚠️ හැබැයි මේ number එක code එකේ CONFIG.IGNORED_NUMBERS එකෙත් තියෙනවා — ඒක අයින් කරනකම් bot එක වැඩ කරන්නේ නැහැ.' : ''}`);
+    }
+    if (/^\.(order|invoice)\b/i.test(raw)) {
+      try {
+        const parsed = parseManualOrder(raw);
+        const { rec, sent } = await createManualOrder(sock, parsed);
+        return sendText(sock, jid, `✅ Manual order එක dashboard එකට save කළා.\n🧾 Order: *${rec.id}* | Invoice: *${rec.invoiceNo}*\n📱 Customer: ${rec.customer}\n📦 ${rec.lines.map((l) => l.name).join(', ')} — LKR ${fmt(rec.total)}\n${sent ? '📄 Invoice text + PDF customer ට යැව්වා.' : '⚠️ Invoice එක customer ට යවන්න බැරි වුණා (bot connected ද බලන්න).'}\nPayment ආවම: .paid ${rec.id} sender=<name> ref=<reference>\nDeliver කරද්දි: .delivered ${rec.id} <account details>`);
+      } catch (e) {
+        return sendText(sock, jid, '⚠️ ' + e.message + '\nඋදා: .order 0771234567 Netflix 01 Month 900\nBank details එක්ක: .order 0771234567 Canva 1 Year 500 bank');
+      }
     }
     const stMatch = raw.match(/^\.(paid|processing|delivered)\s+((?:dmw-\d+)|(?:inv-\d{4}-\d+))(?:\s+([\s\S]+))?$/i);
     if (stMatch) {
@@ -3007,7 +3099,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       s.pendingBroadcast = arg;
       return sendText(sock, jid, `📣 *Broadcast preview* (${targets.length} customers)\n${DIV}\n${arg}\n\nConfirm කරන්න: .broadcast confirm\nCancel: .broadcast cancel`);
     }
-    return sendText(sock, jid, 'Owner commands: .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> [sender=<name> ref=<ref>] | .processing <id> | .delivered <id> [account details] | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
+    return sendText(sock, jid, 'Owner commands: .order <number> <item> <amount> [bank|ezcash|binance] | .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> [sender=<name> ref=<ref>] | .processing <id> | .delivered <id> [account details] | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
   }
 
   // ---- ⏸️ temporary pause (human takeover / customer "off" / owner .pause) ----
@@ -3510,6 +3602,19 @@ function startDashboard() {
         setTimeout(() => process.exit(0), 800);
         return;
       }
+      if (url.pathname === '/api/orders/manual' && req.method === 'POST') {
+        const body = await readBody(req);
+        try {
+          let parsed;
+          if (body.command) parsed = parseManualOrder('.order ' + String(body.command));
+          else {
+            parsed = { customer: body.customer || body.number, item: body.item, amount: body.amount != null && body.amount !== '' ? Number(body.amount) : null, qty: body.qty, method: body.method || body.payMethod || '', name: body.name || '' };
+            if (parsed.amount == null && parsed.item) { const c = parseManualOrder('.order ' + (parsed.customer || '') + ' ' + parsed.item); if (c.amount) { parsed.amount = c.amount; parsed.item = c.item; } }
+          }
+          const { rec, sent } = await createManualOrder(globalSock, parsed);
+          return sendJson(res, 200, { ok: true, order: rec, invoiceSent: sent });
+        } catch (e) { return sendJson(res, 400, { error: e.message }); }
+      }
       if (url.pathname === '/api/orders') {
         return sendJson(res, 200, { orders: ordersStore.orders.slice().reverse() });
       }
@@ -3544,7 +3649,7 @@ function startDashboard() {
         const rec = getOrder(decodeURIComponent(statusMatch[1]));
         if (!rec) return sendJson(res, 404, { error: 'order not found' });
         if (!STATUSES.includes(body.status)) return sendJson(res, 400, { error: 'bad status' });
-        await setOrderStatus(globalSock, rec, body.status);
+        await setOrderStatus(globalSock, rec, body.status, true, { sender: body.sender || '', ref: body.ref || '', narration: body.narration || '', details: body.details || '' });
         return sendJson(res, 200, { ok: true, order: rec });
       }
       // legacy link (old dashboard /set?id=..&s=..) still works
@@ -3672,7 +3777,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v10 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v11 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3871,4 +3976,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS };

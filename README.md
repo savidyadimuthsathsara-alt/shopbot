@@ -233,3 +233,9 @@ Build tag: `SHOP BOT BUILD: rebuild-2026-12-30-v3`
 - Owner: `.paid DMW-1001` හරි `.paid DMW-1001 sender=<name> ref=<reference>` — PAYMENT CONFIRMED invoice text + PDF යනවා.
 - Owner: `.delivered DMW-1001 <account details>` — account details owner type කරපු විදිහටම invoice එකේ යනවා. Details නැත්තම් account section එක නැහැ.
 - Customer `invoice` / `bill` / `receipt` / ඉන්වොයිස් කිව්වොත් අන්තිම invoice එක ආයෙ text + PDF යනවා.
+
+## Manual orders (v11, 2026-12-30)
+Owner online reply කරලා ගන්න order dashboard එකට save කරන්න:
+- WhatsApp self-chat: `.order 0771234567 Netflix 01 Month 900` (bank/ezcash/binance අගට දාන්න පුළුවන්; catalog item එකක් නම් මිල නැතුවත් පුළුවන්). `.invoice ...` alias එකත් වැඩ.
+- Dashboard Orders උඩ Manual Order form එකෙනුත් දාන්න පුළුවන්.
+Order එක DMW + INV number එක්ක save වෙලා invoice text + PDF customer ට යනවා. Payment ආවම `.paid DMW-xxxx sender=<name> ref=<reference>`, deliver කරද්දි `.delivered DMW-xxxx <account details>` — receipt PDF යනවා.
