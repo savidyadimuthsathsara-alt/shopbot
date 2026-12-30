@@ -1,6 +1,6 @@
 /**
  * DIMUWA PREMIUM TOOL SERVICE — Shop Bot v3.0.0 ADVANCED (SINGLE-FILE edition: catalog + logo + posters embedded in this file; upload only index.js + package.json) — BUTTON / LIST bot (website-style flow) + order tracking, AI chat, voice notes, poster images, dashboard, auto-delivery, renewal/abandon reminders
- * Start flow: language choice (සිංහල | English) → New Order | Report an Order Problem → shop / report.
+ * Start flow: language choice (සිංහල | English | தமிழ்) → New Order | Report an Order Problem → shop / report.
  * Customers browse with WhatsApp buttons & lists like the website tabs:
  *   Products | All | Boost | Premium | Tools → items → price → order → payment details
  * Stack: Node.js + Baileys (same as DIMUWA MINI BOT). Web browser default.
@@ -165,6 +165,7 @@ const POSTERS_B64 = {"geminipro/main.jpg": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0J
 const CATALOG = {"generatedFrom": "dimuwatool v14 DATA (2026-12-30)", "dollarNotice": {"si": "විශේෂ නිවේදනයක්: මෙම මිල ඩොලර් අනුපාතය සමඟ වෙනස් විය හැක, එම නිසා විකුණුම්කරුගෙන් මිල හරියටම තහවුරු කරගන්න", "en": "Special Announcement: Prices may change with the dollar rate, so please confirm the exact price with the seller"}, "products": [{"id": "geminipro", "name": "Gemini Pro", "nameSi": "Gemini Pro", "category": "Premium", "desc": "Gemini Pro with Veo 3 AI video generation, Google Flow and 5TB storage.", "descSi": "", "sold": false, "items": [{"name": "Gemini Pro 3 Months Subscription (5TB)", "nameSi": "Gemini Pro 3 Months Subscription (5TB)", "price": 1500, "delivery": "12 hours", "warranty": "1 month", "desc": "3-Month Subscription\nAdvanced Gemini AI Performance\n5 TB Google One Storage (Gmail, Drive & Photos)\n1,000 Google Flow Credits Monthly\nVeo AI Video Generation\nGemini Notebook (NotebookLM) with higher limits\nDeep Research\nGemini in Gmail, Docs, Vids & more\nAccess on Web, Android & iOS", "descSi": "", "group": "", "sold": false}, {"name": "Gemini Pro Full Account 3 Months", "nameSi": "Gemini Pro Full Account 3 Months", "price": 3000, "delivery": "24 hours", "warranty": "No warranty after activation", "desc": "No card needed\nActivate on your own Gmail account\nNeeded: Gmail | password | 2FA key or backup codes\nUse an old Gmail account, not a new one\nFull Account — Premium Access\nShare with family up to 5 accounts\n5 TB Cloud Storage\n1,000 Google Flow Credits Monthly\nVeo AI Video Generation\nNo warranty after activation — unused key stays valid until you activate it", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "netflix", "name": "Netflix Premium 4K", "nameSi": "Netflix Premium 4K", "category": "Premium", "desc": "Netflix Premium 4K plans.", "descSi": "", "sold": false, "items": [{"name": "Netflix Premium 4K 01 Month", "nameSi": "Netflix Premium 4K මාස 1", "price": 900, "delivery": "5 hours", "warranty": "20 days", "desc": "4K Ultra HD streaming\nInstant activation\n100% safe & secure\nReliable support", "descSi": "", "group": "", "sold": false}, {"name": "Netflix Premium 4K 02 Months", "nameSi": "Netflix Premium 4K මාස 2", "price": 1500, "delivery": "5 hours", "warranty": "45 days", "desc": "4K Ultra HD streaming\nInstant activation\n100% safe & secure\nReliable support", "descSi": "", "group": "", "sold": false}, {"name": "Netflix Premium 4K 03 Months", "nameSi": "Netflix Premium 4K මාස 3", "price": 2300, "delivery": "5 hours", "warranty": "2 months", "desc": "4K Ultra HD streaming\nInstant activation\n100% safe & secure\nReliable support", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "googleai", "name": "Google AI Plus", "nameSi": "Google AI Plus", "category": "Premium", "desc": "Google AI Plus with Gemini, storage and Flow credits.", "descSi": "", "sold": false, "items": [{"name": "Google AI Plus (Family Invite)", "nameSi": "Google AI Plus (Family Invite)", "price": 1000, "delivery": "15 minutes", "warranty": "1 month", "desc": "2x higher Gemini usage access\nGemini 4 Hydrogen, Gemini 4 Argon, Gemini 3.1 Pro, Gemini 3 Pro, Gemini Omni Flash models\nDaily Brief and Scheduled Actions\n400GB cloud storage (up to 5TB by package) — Gmail, Drive, Photos\n200 Google Flow credits/month\nAI Image, Music and Video Generation (Gemini, Search, Google Vids, Google Flow)\nNano Banana in Search\nGemini in Gmail, Docs and Sheets (Workspace AI)\nDeep Research multi-page reports\nNotebookLM / Gemini Notebook\nGoogle Antigravity and AI Studio\nGoogle Colab 200 compute units/month\n$10/month Google Cloud credits (Google Developer Program)\nGoogle Home Premium Standard plan free\nFamily sharing up to 5 people", "descSi": "", "group": "", "sold": false}, {"name": "Google AI Plus (Full Account – Add 5 Friends)", "nameSi": "Google AI Plus (Full Account – යාළුවො 5)", "price": 2000, "delivery": "15 minutes", "warranty": "1 month", "desc": "2x higher Gemini usage access\nGemini 4 Hydrogen, Gemini 4 Argon, Gemini 3.1 Pro, Gemini 3 Pro, Gemini Omni Flash models\nDaily Brief and Scheduled Actions\n400GB cloud storage (up to 5TB by package) — Gmail, Drive, Photos\n200 Google Flow credits/month\nAI Image, Music and Video Generation (Gemini, Search, Google Vids, Google Flow)\nNano Banana in Search\nGemini in Gmail, Docs and Sheets (Workspace AI)\nDeep Research multi-page reports\nNotebookLM / Gemini Notebook\nGoogle Antigravity and AI Studio\nGoogle Colab 200 compute units/month\n$10/month Google Cloud credits (Google Developer Program)\nGoogle Home Premium Standard plan free\nFamily sharing up to 5 people", "descSi": "", "group": "", "sold": false}, {"name": "Google AI Plus (Family Invite – 12 Months)", "nameSi": "Google AI Plus (Family Invite – 12 Months)", "price": 1200, "delivery": "12 hours", "warranty": "No warranty", "desc": "12 Months Package\nAdvanced Gemini AI\nMore Google Drive Storage\nYouTube Premium\nGoogle Photos Enhanced Editing\nFamily Invite — invite your family & enjoy together", "descSi": "", "group": "", "sold": false}, {"name": "Google AI Plus (Full Account – 12 Months)", "nameSi": "Google AI Plus (Full Account – මාස 12)", "price": 2500, "delivery": "24 hours", "warranty": "12-Hour Link Hold Warranty", "desc": "12-Month Subscription\nPremium Gemini AI Access\n400 GB Google Cloud Storage\nFamily Sharing Support upto 5 accounts\n250 Google Flow Credits Monthly\nValid Payment Method / Credit or Debit Card Required for Activation\n12-Hour Link Hold Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "googleflow", "name": "Google Veo 3", "nameSi": "Google Veo 3", "category": "Premium", "desc": "Google Veo 3 — 45K Credits. Create stunning AI videos.", "descSi": "", "sold": false, "items": [{"name": "Google Veo 3 — 45K Credits", "nameSi": "Google Veo 3 — Credits 45K", "price": 3100, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "45K Credits\nHigh-Quality AI Videos\nFast Generation\nEndless Creativity\nFull Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "muse", "name": "Muse AI", "nameSi": "Muse AI", "category": "Premium", "desc": "Muse AI token accounts — 1B to 31B, tokens never expire.", "descSi": "", "sold": false, "items": [{"name": "Muse AI 1B + Account", "nameSi": "Muse AI 1B + Account", "price": 1000, "delivery": "1 hour", "warranty": "2 months", "desc": "Never-expiring tokens\nReady-made account\nFull Premium package\nFull mail access", "descSi": "", "group": "", "sold": false}, {"name": "Muse AI 3B + Account", "nameSi": "Muse AI 3B + Account", "price": 1300, "delivery": "1 hour", "warranty": "2 months", "desc": "Never-expiring tokens\nReady-made account\nFull Premium package\nFull mail access", "descSi": "", "group": "", "sold": false}, {"name": "Muse AI 5B + Account", "nameSi": "Muse AI 5B + Account", "price": 1500, "delivery": "1 hour", "warranty": "2 months", "desc": "Never-expiring tokens\nReady-made account\nFull Premium package\nFull mail access", "descSi": "", "group": "", "sold": false}, {"name": "Muse AI 31B + Account", "nameSi": "Muse AI 31B + Account", "price": 2000, "delivery": "1 hour", "warranty": "2 months", "desc": "Never-expiring tokens\nReady-made account\nFull Premium package\nFull mail access", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "tiktok", "name": "TikTok", "nameSi": "TikTok", "category": "Boost", "desc": "TikTok Boost Service — real Sri Lanka audience followers, likes, views, saves and comments to grow your TikTok account and videos fast (100% Nondrop & Safe).", "descSi": "", "sold": false, "items": [{"name": "TikTok Monetizable Fresh Accounts", "nameSi": "TikTok Monetizable Fresh Accounts", "price": 1000, "delivery": "avg 9h53m via WhatsApp", "warranty": "", "desc": "UK (9705)\nUSA (9706)\nGermany (9707)\nJapan (9708)\nTurkey (9709)\nFrance (9710)\nAny Country (9711)\nAll monetization options available", "descSi": "", "group": "Monetized Accounts", "sold": false}, {"name": "TikTok Full Monetized Account [10k+ Followers]", "nameSi": "TikTok Full Monetized Account [Followers 10k+]", "price": 25000, "delivery": "avg 77h46m via WhatsApp", "warranty": "", "desc": "10,000+ followers\n100,000+ views\nMonetization on", "descSi": "", "group": "Monetized Accounts", "sold": false}], "packages": [{"name": "1500 Like + 3x-4x Bonus Views", "price": 900, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "3000 Like + 3x-4x Bonus Views", "price": 1600, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "5000 Like + 3x-4x Bonus Views", "price": 3000, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "7000 Like + 3x-4x Bonus Views", "price": 4000, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "9000 Like + 3x-4x Bonus Views", "price": 5000, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "11K Like + 3x-4x Bonus Views", "price": 6500, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "13K Like + 3x-4x Bonus Views", "price": 7300, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "15K Like + 3x-4x Bonus Views", "price": 8000, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "18K Like + 3x-4x Bonus Views", "price": 9000, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "20K Like + 3x-4x Bonus Views", "price": 10000, "group": "Like (+ Bonus Views)", "delivery": "12 hours", "warranty": ""}, {"name": "10K - 26K Views + 5% Like", "price": 1000, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "20K - 52K Views + 5% Like", "price": 1800, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "30K - 78K Views + 5% Like", "price": 2500, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "40K - 100K Views + 5% Like", "price": 3300, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "50K - 130K Views + 5% Like", "price": 4000, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "100K - 260K Views + 5% Like", "price": 7500, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "1M - 2.6M Views + 5% Like", "price": 50000, "group": "Views (+ 5% Like)", "delivery": "12 hours", "warranty": ""}, {"name": "52 - 262 New followers + 3,971+ Video views", "price": 600, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "103 - 517 New followers + 7,942+ Video views", "price": 900, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "156 - 780 New followers + 11,913+ Video views", "price": 1700, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "258 - 919 New followers + 19,856+ Video views", "price": 3000, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "516 - 1,177 New followers + 39,712+ Video views", "price": 6100, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "774 - 1,435 New followers + 59,568+ Video views", "price": 7500, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "1,032 - 1,693 New followers + 79,424+ Video views", "price": 10000, "group": "Follows", "delivery": "12 hours", "warranty": ""}, {"name": "100 Save", "price": 50, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "200 Save", "price": 90, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "400 Save", "price": 170, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "500 Save", "price": 200, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "1000 Save", "price": 400, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "50 Comment", "price": 100, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "100 Comment", "price": 200, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "200 Comment", "price": 400, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "500 Comment", "price": 1000, "group": "Save / Follow / Comment", "delivery": "", "warranty": ""}, {"name": "55 - 275 Followers SL", "price": 800, "group": "Save / Follow / Comment", "delivery": "12 hours", "warranty": ""}, {"name": "109 - 545 Followers SL", "price": 1500, "group": "Save / Follow / Comment", "delivery": "12 hours", "warranty": ""}, {"name": "139 - 580 Followers SL", "price": 1800, "group": "Save / Follow / Comment", "delivery": "12 hours", "warranty": ""}]}, {"id": "canva", "name": "Canva Pro", "nameSi": "Canva Pro", "category": "Premium", "desc": "Canva Premium plans and admin panel.", "descSi": "", "sold": false, "items": [{"name": "Canva Premium 01 Month", "nameSi": "Canva Premium මාස 1", "price": 100, "delivery": "15 minutes", "warranty": "25 days", "desc": "Unlimited Premium Templates (social media, ads, posters, thumbnails, reels, stories)\nAll Pro Elements Unlocked (premium photos, videos, graphics, icons)\n1-Click Image & Video Background Remover\nMagic Resize Tool\nBrand Kit Access (logo, brand colors & fonts)\n3000+ Professional Fonts\nCopyright-free Stock Videos & Music\nAI Tools Access (Magic Design, Magic Write, Text to Image)\nTeam & Sharing Control\nNo Watermark (100% clean exports)\nUnlimited Downloads (JPG, PNG, PDF, MP4, GIF)\nCloud Storage\nMobile + Desktop Support (Android, iOS & Web)", "descSi": "", "group": "", "sold": false}, {"name": "Canva Premium 06 Months", "nameSi": "Canva Premium මාස 6", "price": 300, "delivery": "12 hours", "warranty": "3 months", "desc": "Unlimited Premium Templates (social media, ads, posters, thumbnails, reels, stories)\nAll Pro Elements Unlocked (premium photos, videos, graphics, icons)\n1-Click Image & Video Background Remover\nMagic Resize Tool\nBrand Kit Access (logo, brand colors & fonts)\n3000+ Professional Fonts\nCopyright-free Stock Videos & Music\nAI Tools Access (Magic Design, Magic Write, Text to Image)\nTeam & Sharing Control\nNo Watermark (100% clean exports)\nUnlimited Downloads (JPG, PNG, PDF, MP4, GIF)\nCloud Storage\nMobile + Desktop Support (Android, iOS & Web)", "descSi": "", "group": "", "sold": false}, {"name": "Canva Premium 01 Year", "nameSi": "Canva Premium අවුරුදු 1", "price": 500, "delivery": "12 hours", "warranty": "6 months", "desc": "Unlimited Premium Templates (social media, ads, posters, thumbnails, reels, stories)\nAll Pro Elements Unlocked (premium photos, videos, graphics, icons)\n1-Click Image & Video Background Remover\nMagic Resize Tool\nBrand Kit Access (logo, brand colors & fonts)\n3000+ Professional Fonts\nCopyright-free Stock Videos & Music\nAI Tools Access (Magic Design, Magic Write, Text to Image)\nTeam & Sharing Control\nNo Watermark (100% clean exports)\nUnlimited Downloads (JPG, PNG, PDF, MP4, GIF)\nCloud Storage\nMobile + Desktop Support (Android, iOS & Web)", "descSi": "", "group": "", "sold": false}, {"name": "Canva Premium Lifetime", "nameSi": "Canva Premium Lifetime", "price": 800, "delivery": "1 hour", "warranty": "1 year", "desc": "Unlimited Premium Templates (social media, ads, posters, thumbnails, reels, stories)\nAll Pro Elements Unlocked (premium photos, videos, graphics, icons)\n1-Click Image & Video Background Remover\nMagic Resize Tool\nBrand Kit Access (logo, brand colors & fonts)\n3000+ Professional Fonts\nCopyright-free Stock Videos & Music\nAI Tools Access (Magic Design, Magic Write, Text to Image)\nTeam & Sharing Control\nNo Watermark (100% clean exports)\nUnlimited Downloads (JPG, PNG, PDF, MP4, GIF)\nCloud Storage\nMobile + Desktop Support (Android, iOS & Web)", "descSi": "", "group": "", "sold": false}, {"name": "Canva Pro Admin Panel (500+ Users)", "nameSi": "Canva Pro Admin Panel (Users 500+)", "price": 8000, "delivery": "5 hours", "warranty": "5 months", "desc": "Full Admin Control\nAdd 500+ users\nAccount owner\nResell seats\nUnlimited Premium Templates (social media, ads, posters, thumbnails, reels, stories)\nAll Pro Elements Unlocked (premium photos, videos, graphics, icons)\n1-Click Image & Video Background Remover\nMagic Resize Tool\nBrand Kit Access (logo, brand colors & fonts)\n3000+ Professional Fonts\nCopyright-free Stock Videos & Music\nAI Tools Access (Magic Design, Magic Write, Text to Image)\nTeam & Sharing Control\nNo Watermark (100% clean exports)\nUnlimited Downloads (JPG, PNG, PDF, MP4, GIF)\nCloud Storage\nMobile + Desktop Support (Android, iOS & Web)", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "chatgpt", "name": "ChatGPT Plus / Go & Codex", "nameSi": "ChatGPT Plus / Go & Codex", "category": "Premium", "desc": "ChatGPT Plus, Go and Codex codes.", "descSi": "", "sold": false, "items": [{"name": "ChatGPT Plus No Warranty (UPI)", "nameSi": "ChatGPT Plus No Warranty (UPI)", "price": 1000, "delivery": "15 minutes", "warranty": "No warranty", "desc": "Latest AI models\nImage Generation\nData Analysis\nFile Upload\nFaster responses", "descSi": "", "group": "", "sold": false}, {"name": "ChatGPT Plus No Warranty (Google/Apple Pay)", "nameSi": "ChatGPT Plus No Warranty (Google/Apple Pay)", "price": 2000, "delivery": "15 minutes", "warranty": "No warranty", "desc": "Advanced AI writing\nCoding\nImage creation\nResearch", "descSi": "", "group": "", "sold": false}, {"name": "ChatGPT Plus No Warranty - Without 5H Limit", "nameSi": "ChatGPT Plus No Warranty - 5H Limit නැතුව", "price": 2200, "delivery": "15 minutes", "warranty": "No warranty", "desc": "No 5-hour message limit\nChatGPT Plus access", "descSi": "", "group": "", "sold": false}, {"name": "ChatGPT Go 1 Month CDK", "nameSi": "ChatGPT Go මාස 1 CDK", "price": 3000, "delivery": "15 minutes", "warranty": "No warranty", "desc": "Redeem on your own account\nHigher message/image limits\n1 month", "descSi": "", "group": "", "sold": false}, {"name": "ChatGPT Plus 1 Month CDK", "nameSi": "ChatGPT Plus මාස 1 CDK", "price": 7500, "delivery": "15 minutes", "warranty": "No warranty", "desc": "Official activation code\nRedeem on your own account\n1 month", "descSi": "", "group": "", "sold": false}, {"name": "Codex Phone Verification CDK", "nameSi": "Codex Phone Verification CDK", "price": 350, "delivery": "15 minutes", "warranty": "No warranty", "desc": "Phone verification for OpenAI / Codex accounts", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "capcut", "name": "CapCut Pro", "nameSi": "CapCut Pro", "category": "Premium", "desc": "CapCut Pro subscriptions — weekly to 6 months, AI credits and team seats.", "descSi": "", "sold": false, "items": [{"name": "CapCut Pro Weekly Subscription", "nameSi": "CapCut Pro සතිපතා Subscription", "price": 600, "delivery": "15 minutes", "warranty": "5 days", "desc": "All Pro features\nNo watermark\nPremium effects & filters\nCloud storage", "descSi": "", "group": "", "sold": false}, {"name": "CapCut Pro 1 Month Full Warranty", "nameSi": "CapCut Pro මාස 1 Full Warranty", "price": 1400, "delivery": "15 minutes", "warranty": "28 days", "desc": "All Pro features\nNo watermark\nPremium effects & filters\nCloud storage", "descSi": "", "group": "", "sold": false}, {"name": "CapCut Pro 1M 1600 AI Credit FW", "nameSi": "CapCut Pro මාස 1 + 1600 AI Credit", "price": 1500, "delivery": "15 minutes", "warranty": "28 days", "desc": "1600 AI credits\nAI Video Generation\nAI Stickers & AI Voice\nAuto Captions\nAll Pro features", "descSi": "", "group": "", "sold": false}, {"name": "Admin Team CapCut Pro 1 Month (5 Seats)", "nameSi": "Admin Team CapCut Pro මාස 1 (Seats 5)", "price": 5000, "delivery": "15 minutes", "warranty": "28 days", "desc": "Admin account\n5 seats via invite link\nResell or team use", "descSi": "", "group": "", "sold": false}, {"name": "CapCut Pro Personal 6 Months Full Warranty", "nameSi": "CapCut Pro Personal මාස 6 Full Warranty", "price": 8000, "delivery": "5 hours", "warranty": "4 months", "desc": "Personal account\nUp to 2 devices (1 phone, 1 PC)\nAll Pro features", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "claude", "name": "Claude AI", "nameSi": "Claude AI", "category": "Tools", "desc": "Claude AI Premium Access — API Key packages (30 days) and Token packages with powerful AI models.", "descSi": "", "sold": false, "items": [{"name": "Claude API Key Premium Access (30 Days) — $10 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $10 API Key (30 Days)", "price": 500, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude API Key Premium Access (30 Days) — $50 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $50 API Key (30 Days)", "price": 750, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude API Key Premium Access (30 Days) — $100 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $100 API Key (30 Days)", "price": 1350, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude API Key Premium Access (30 Days) — $200 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $200 API Key (30 Days)", "price": 1750, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude API Key Premium Access (30 Days) — $300 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $300 API Key (30 Days)", "price": 2400, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude API Key Premium Access (30 Days) — $400 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $400 API Key (30 Days)", "price": 3000, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude API Key Premium Access (30 Days) — $500 API Key (30 Days)", "nameSi": "Claude API Key Premium Access (30 Days) — $500 API Key (30 Days)", "price": 3600, "delivery": "Instant Delivery", "warranty": "Full Warranty", "desc": "30 Days All\nInstant Delivery\nFull Warranty\nPremium Service\n24/7 Support\nclaude-haiku-4-5-20251001\nclaude-opus-4-6\nclaude-opus-4-7\nclaude-opus-4-8\nclaude-opus-5\nclaude-opus-5-5\nclaude-sonnet-4-6\nclaude-sonnet-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude AI Premium Access — Token Packages — 10M Tokens (1 Day)", "nameSi": "Claude AI Premium Access — Token Packages — 10M Tokens (1 Day)", "price": 600, "delivery": "12 Hours Delivery", "warranty": "Full Warranty", "desc": "12 Hours Delivery\nFull Warranty\nPremium Tool Service\nFast & Reliable Service\nTrusted Customer Support\nclaude-opus-4.6\nclaude-opus-4.7\nclaude-opus-4.8\nclaude-opus-5\nclaude-sonnet-5\nccmax-claude-opus-5.5\nccmax-claude-5.5\nclaude-fable-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude AI Premium Access — Token Packages — 50M Tokens (2 Days)", "nameSi": "Claude AI Premium Access — Token Packages — 50M Tokens (2 Days)", "price": 1350, "delivery": "12 Hours Delivery", "warranty": "Full Warranty", "desc": "12 Hours Delivery\nFull Warranty\nPremium Tool Service\nFast & Reliable Service\nTrusted Customer Support\nclaude-opus-4.6\nclaude-opus-4.7\nclaude-opus-4.8\nclaude-opus-5\nclaude-sonnet-5\nccmax-claude-opus-5.5\nccmax-claude-5.5\nclaude-fable-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude AI Premium Access — Token Packages — 100M Tokens (3 Days)", "nameSi": "Claude AI Premium Access — Token Packages — 100M Tokens (3 Days)", "price": 1900, "delivery": "12 Hours Delivery", "warranty": "Full Warranty", "desc": "12 Hours Delivery\nFull Warranty\nPremium Tool Service\nFast & Reliable Service\nTrusted Customer Support\nclaude-opus-4.6\nclaude-opus-4.7\nclaude-opus-4.8\nclaude-opus-5\nclaude-sonnet-5\nccmax-claude-opus-5.5\nccmax-claude-5.5\nclaude-fable-5", "descSi": "", "group": "", "sold": false}, {"name": "Claude AI Premium Access — Token Packages — 500M Tokens (4 Days)", "nameSi": "Claude AI Premium Access — Token Packages — 500M Tokens (4 Days)", "price": 6500, "delivery": "12 Hours Delivery", "warranty": "Full Warranty", "desc": "12 Hours Delivery\nFull Warranty\nPremium Tool Service\nFast & Reliable Service\nTrusted Customer Support\nclaude-opus-4.6\nclaude-opus-4.7\nclaude-opus-4.8\nclaude-opus-5\nclaude-sonnet-5\nccmax-claude-opus-5.5\nccmax-claude-5.5\nclaude-fable-5", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "youtube", "name": "YouTube", "nameSi": "YouTube", "category": "Premium", "desc": "YouTube Premium, monetized channels and AdSense accounts.", "descSi": "", "sold": false, "items": [{"name": "YouTube Premium 1 Month (Invite Link)", "nameSi": "YouTube Premium මාස 1 (Invite Link)", "price": 800, "delivery": "30 minutes", "warranty": "20 days", "desc": "Ad-free videos\nYouTube Music included\nOffline downloads\nBackground play", "descSi": "", "group": "", "sold": false}, {"name": "YouTube Premium Lite - 3 Month Link", "nameSi": "YouTube Premium Lite - මාස 3 Link", "price": 1800, "delivery": "5 hours", "warranty": "Warranty until activation", "desc": "No ads on most videos\nDownloads\nBackground play\nYouTube Music NOT included", "descSi": "", "group": "", "sold": false}, {"name": "YouTube Monetized Channels", "nameSi": "YouTube Monetized Channels", "price": 30000, "delivery": "Within 72 hours", "warranty": "", "desc": "1,000+ subscribers\n4,000 public watch hours\nMonetization ready\nReal subscribers & views", "descSi": "", "group": "", "sold": false}, {"name": "Approved Google AdSense Account", "nameSi": "Approved Google AdSense Account", "price": 8000, "delivery": "Instant via WhatsApp", "warranty": "No guarantee", "desc": "100% approved account\nLink to any YouTube channel\nAll countries supported\nInstant delivery via WhatsApp", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "whatsapp", "name": "WhatsApp Services", "nameSi": "WhatsApp Services", "category": "Tools", "desc": "WhatsApp bots, virtual numbers and unban service.", "descSi": "", "sold": false, "items": [{"name": "Private WhatsApp Bot Creation", "nameSi": "Private WhatsApp Bot එකක් හදනවා", "price": 1000, "delivery": "2 days", "warranty": "2 months", "desc": "Your own private bot\nCustom features included\nFull deployment\nLifetime usage capability", "descSi": "", "group": "", "sold": false}, {"name": "WhatsApp Virtual Fake Numbers", "nameSi": "WhatsApp Virtual Numbers", "price": 1000, "delivery": "24 hours", "warranty": "No warranty", "desc": "Poland +48 (5308)\nIndonesia +62 (5309)\nDenmark +45 (5310)\nFinland +358 (5311)\nPakistan +92 (5312)\nAzerbaijan +994 (5313)\nUSA +1 (5314)", "descSi": "", "group": "", "sold": false}, {"name": "WhatsApp Account / Number Unban", "nameSi": "WhatsApp Account / Number Unban", "price": 700, "delivery": "0-24 hours", "warranty": "", "desc": "Temporary banned accounts only\nMessenger & Business accounts", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "adobe", "name": "Adobe Express Premium", "nameSi": "Adobe Express Premium", "category": "Premium", "desc": "Adobe Express Premium for 12 months.", "descSi": "", "sold": false, "items": [{"name": "Adobe Express Premium (12 Months)", "nameSi": "Adobe Express Premium (මාස 12)", "price": 500, "delivery": "5 hours", "warranty": "5 months", "desc": "Premium templates\nAdobe Stock photos\nBackground removal\nPDF editing\nGenerative AI tools", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "office", "name": "MS Office 365 Plus", "nameSi": "MS Office 365 Plus", "category": "Premium", "desc": "Microsoft Office 365 Plus for 12 months.", "descSi": "", "sold": false, "items": [{"name": "MS Office 365 Plus 12M", "nameSi": "MS Office 365 Plus මාස 12", "price": 800, "delivery": "5 hours", "warranty": "5 months", "desc": "Word, Excel, PowerPoint\nOneNote & Forms\nUp to 5 Windows PCs", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "windows", "name": "Windows 10 / 11 Pro License Key", "nameSi": "Windows 10 / 11 Pro License Key", "category": "Tools", "desc": "Genuine Windows 10/11 Pro license key.", "descSi": "", "sold": false, "items": [{"name": "Windows 10 / 11 Pro Genuine Digital License Key", "nameSi": "Windows 10 / 11 Pro Genuine Digital License Key", "price": 1000, "delivery": "30 minutes", "warranty": "15 Days Free Insurance", "desc": "Genuine digital key (CD-KEY)\nWindows 10 Pro & 11 Pro, 32/64-bit\nOnline activation\nWorldwide / region-free*\nFull Windows updates\nAll languages\nSent via email after payment", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "ilovepdf", "name": "iLovePDF Premium", "nameSi": "iLovePDF Premium", "category": "Premium", "desc": "iLovePDF Premium for 1 year.", "descSi": "", "sold": false, "items": [{"name": "iLovePDF Premium 1Y", "nameSi": "iLovePDF Premium අවුරුදු 1", "price": 800, "delivery": "5 hours", "warranty": "30 days", "desc": "All iLovePDF tools — Web, Mobile, Desktop\nUnlimited document processing\nDigital Signatures\n2000 AI credits\nAd-free", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "spotify", "name": "Spotify Premium", "nameSi": "Spotify Premium", "category": "Premium", "desc": "Spotify Premium for 3 months.", "descSi": "", "sold": false, "items": [{"name": "Spotify Premium Account – 3 Months", "nameSi": "Spotify Premium Account – මාස 3", "price": 800, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "3 Months\nAd-Free Listening\nDownload Music\nPlay Anywhere\nPremium Features\nFull Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "apple", "name": "Apple Music", "nameSi": "Apple Music", "category": "Premium", "desc": "Apple Music for 5 months.", "descSi": "", "sold": false, "items": [{"name": "Apple Music 5 Month", "nameSi": "Apple Music මාස 5", "price": 800, "delivery": "30 minutes", "warranty": "1 month", "desc": "Lossless audio\nSpatial audio\nAd-free\nDownloads", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "proton", "name": "Proton VPN", "nameSi": "Proton VPN", "category": "Premium", "desc": "Proton VPN premium access.", "descSi": "", "sold": false, "items": [{"name": "Proton VPN (14-28 Days)", "nameSi": "Proton VPN (දින 14-28)", "price": 600, "delivery": "30 minutes", "warranty": "", "desc": "Secure & private connection\nFast servers in many countries\nAccess blocked websites/services", "descSi": "", "group": "", "sold": false}, {"name": "Proton VPN (1 Month)", "nameSi": "Proton VPN (මාස 1)", "price": 900, "delivery": "30 minutes", "warranty": "", "desc": "High-speed VPN servers\nNo-logs policy\nStreaming support", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "outlook", "name": "Outlook Mail Account", "nameSi": "Outlook Mail Account", "category": "Tools", "desc": "Outlook mail accounts, instant delivery.", "descSi": "", "sold": false, "items": [{"name": "Outlook Mail Account", "nameSi": "Outlook Mail Account", "price": 50, "delivery": "Instant delivery", "warranty": "", "desc": "Instant delivery\nFull format given (email | password | refresh_token | client_id | link)", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "facebook", "name": "Facebook", "nameSi": "Facebook", "category": "Boost", "desc": "Facebook Boost Service — increase likes, views, follows and shares on your Facebook page or profile posts and videos.", "descSi": "", "sold": false, "items": [], "packages": [{"name": "100 Like", "price": 150, "group": "Like", "delivery": "", "warranty": ""}, {"name": "200 Like", "price": 250, "group": "Like", "delivery": "", "warranty": ""}, {"name": "500 Like", "price": 450, "group": "Like", "delivery": "", "warranty": ""}, {"name": "1000 Like", "price": 700, "group": "Like", "delivery": "", "warranty": ""}, {"name": "500 Views", "price": 400, "group": "Views", "delivery": "", "warranty": ""}, {"name": "1K Views", "price": 700, "group": "Views", "delivery": "", "warranty": ""}, {"name": "3K Views", "price": 1500, "group": "Views", "delivery": "", "warranty": ""}, {"name": "5K Views", "price": 3000, "group": "Views", "delivery": "", "warranty": ""}, {"name": "100 Follows", "price": 130, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "200 Follows", "price": 250, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "500 Follows", "price": 650, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "1000 Follows", "price": 1350, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "100 Share", "price": 80, "group": "Share", "delivery": "", "warranty": ""}, {"name": "200 Share", "price": 150, "group": "Share", "delivery": "", "warranty": ""}, {"name": "500 Share", "price": 250, "group": "Share", "delivery": "", "warranty": ""}, {"name": "1000 Share", "price": 450, "group": "Share", "delivery": "", "warranty": ""}]}, {"id": "instagram", "name": "Instagram", "nameSi": "Instagram", "category": "Boost", "desc": "Instagram Boost Service — likes, reels/video views, followers, shares and saves to grow your Instagram reach and engagement.", "descSi": "", "sold": false, "items": [], "packages": [{"name": "500 Like", "price": 200, "group": "Like", "delivery": "", "warranty": ""}, {"name": "1000 Like", "price": 350, "group": "Like", "delivery": "", "warranty": ""}, {"name": "2000 Like", "price": 600, "group": "Like", "delivery": "", "warranty": ""}, {"name": "5000 Like", "price": 2500, "group": "Like", "delivery": "", "warranty": ""}, {"name": "500 Views", "price": 150, "group": "Views", "delivery": "", "warranty": ""}, {"name": "1K Views", "price": 300, "group": "Views", "delivery": "", "warranty": ""}, {"name": "3K Views", "price": 700, "group": "Views", "delivery": "", "warranty": ""}, {"name": "5K Views", "price": 1100, "group": "Views", "delivery": "", "warranty": ""}, {"name": "100 Follows", "price": 160, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "200 Follows", "price": 300, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "500 Follows", "price": 800, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "1000 Follows", "price": 1650, "group": "Follows", "delivery": "", "warranty": ""}, {"name": "100 Share", "price": 80, "group": "Share", "delivery": "", "warranty": ""}, {"name": "200 Share", "price": 150, "group": "Share", "delivery": "", "warranty": ""}, {"name": "500 Share", "price": 250, "group": "Share", "delivery": "", "warranty": ""}, {"name": "1000 Share", "price": 450, "group": "Share", "delivery": "", "warranty": ""}, {"name": "100 Save", "price": 80, "group": "Save", "delivery": "", "warranty": ""}, {"name": "200 Save", "price": 150, "group": "Save", "delivery": "", "warranty": ""}, {"name": "500 Save", "price": 250, "group": "Save", "delivery": "", "warranty": ""}, {"name": "1000 Save", "price": 450, "group": "Save", "delivery": "", "warranty": ""}]}, {"id": "amazonprime", "name": "Amazon Prime / Prime Video", "nameSi": "Amazon Prime / Prime Video", "category": "Premium", "desc": "Amazon Prime and Prime Video — movies, TV series and more.", "descSi": "", "sold": false, "items": [{"name": "Amazon Prime — 1 Month", "nameSi": "Amazon Prime — මාස 1", "price": 800, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "1 Month\nPopular Movies & TV Shows\nWatch on Multiple Devices\n4K Ultra HD Quality\nAd-Free Streaming\nFull Warranty", "descSi": "", "group": "", "sold": false}, {"name": "Prime Video — 6 Months", "nameSi": "Prime Video — මාස 6", "price": 800, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "6 Months\nBlockbuster Movies\nPopular TV Series\nLive Sports\nKids Content\nFull Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "zoom", "name": "Zoom Pro", "nameSi": "Zoom Pro", "category": "Premium", "desc": "Zoom Pro — host larger meetings with no time limit.", "descSi": "", "sold": false, "items": [{"name": "Zoom Pro — 14 Days", "nameSi": "Zoom Pro — 14 Days", "price": 750, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "Host Larger Meetings\nNo Time Limit\nAdvanced Features\nProfessional Experience\nFull Warranty", "descSi": "", "group": "", "sold": false}, {"name": "Zoom Pro — 1 Month", "nameSi": "Zoom Pro — 1 Month", "price": 1800, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "Host Larger Meetings\nNo Time Limit\nAdvanced Features\nProfessional Experience\nFull Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "codex", "name": "Codex API Token", "nameSi": "Codex API Token", "category": "Tools", "desc": "Codex API Token packages — power your AI workflows.", "descSi": "", "sold": false, "items": [{"name": "Codex API Token — 10M Token (1 Day)", "nameSi": "Codex API Token — 10M Token (1 Day)", "price": 800, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "10M / 50M / 100M Token\nReliable Service\nBest Value\nFull Warranty", "descSi": "", "group": "", "sold": false}, {"name": "Codex API Token — 50M Token (2 Days)", "nameSi": "Codex API Token — 50M Token (2 Days)", "price": 1550, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "10M / 50M / 100M Token\nReliable Service\nBest Value\nFull Warranty", "descSi": "", "group": "", "sold": false}, {"name": "Codex API Token — 100M Token (3 Days)", "nameSi": "Codex API Token — 100M Token (3 Days)", "price": 3000, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "10M / 50M / 100M Token\nReliable Service\nBest Value\nFull Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}, {"id": "duolingo", "name": "Duolingo Super", "nameSi": "Duolingo Super", "category": "Premium", "desc": "Duolingo Super — 1 Month, no ads and unlimited mistakes.", "descSi": "", "sold": false, "items": [{"name": "Duolingo Super — 1 Month", "nameSi": "Duolingo Super — මාස 1", "price": 800, "delivery": "5 hours", "warranty": "Full Warranty", "desc": "1 Month\nNo Ads\nPersonalized Practice\nUnlimited Mistakes\nAdvanced Features\nLearn Any Language\nFull Warranty", "descSi": "", "group": "", "sold": false}], "packages": []}]};
 const PRODUCTS = CATALOG.products;
 const NOTICE = CATALOG.dollarNotice;
+NOTICE.ta = NOTICE.ta || 'சிறப்பு அறிவிப்பு: இந்த விலை டாலர் விகிதத்துடன் மாறலாம், எனவே விற்பனையாளரிடம் சரியான விலையை உறுதிப்படுத்தவும்';
 
 // ================= EMBEDDED STOCK TEMPLATE (Dimuth: edit keys/accounts here in code) =================
 // Auto-delivery stock: item name -> list of keys/accounts. When an order is marked Paid,
@@ -274,6 +275,7 @@ let stockStore = (_db.stock && typeof _db.stock === 'object') ? _db.stock : JSON
 // 🛡️ Recently processed message IDs (dedupe) — reconnect/history replay must
 // never make the bot reply twice to the same message. Persisted in data.json
 // (last 500) so a restart/redeploy replay is also skipped.
+let greetingStore = (_db.greetings && typeof _db.greetings === 'object') ? _db.greetings : {}; // v7: lastGreetingAt per customer (persisted)
 let recentMsgIds = new Set(Array.isArray(_db.recentMsgIds) ? _db.recentMsgIds.slice(-500) : []);
 let _dedupeSaveTimer = null;
 function isDuplicateMessage(id) {
@@ -292,7 +294,7 @@ function messageAgeSec(m) {
   return Math.floor(Date.now() / 1000) - ts;
 }
 function saveData() {
-  try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats, pollMenus: serializePollMenus(), recentMsgIds: [...recentMsgIds].slice(-500) }, null, 1)); }
+  try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats, pollMenus: serializePollMenus(), recentMsgIds: [...recentMsgIds].slice(-500), greetings: greetingStore }, null, 1)); }
   catch (e) { console.error('data.json save fail', e.message); }
 }
 function saveSold() { saveData(); }
@@ -610,12 +612,15 @@ async function forwardToTeam(sock, rawMsg) {
   }
 }
 const STATUS_SI = { 'Pending Payment': 'ගෙවීම බලාපොරොත්තුවෙන්', 'Paid': 'ගෙවා ඇත', 'Processing': 'සකසමින් පවතී', 'Delivered': 'ලබා දී ඇත' };
+const STATUS_TA = { 'Pending Payment': 'கட்டணம் நிலுவையில்', 'Paid': 'செலுத்தப்பட்டது', 'Processing': 'செயலாக்கத்தில்', 'Delivered': 'வழங்கப்பட்டது' };
 function statusText(lang, rec) {
   ensureInvoiceNo(rec);
   const lines = (rec.lines || []).map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
-  const st = lang === 'si' ? (STATUS_SI[rec.status] || rec.status) : rec.status;
+  const st = lang === 'si' ? (STATUS_SI[rec.status] || rec.status) : lang === 'ta' ? (STATUS_TA[rec.status] || rec.status) : rec.status;
   return lang === 'si'
     ? `🧾 *Order ${rec.id}*\n🧾 Invoice: *${rec.invoiceNo}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total එක: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`
+    : lang === 'ta'
+    ? `🧾 *Order ${rec.id}*\n🧾 Invoice: *${rec.invoiceNo}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *மொத்தம்: LKR ${fmt(rec.total)}*\n📌 நிலை: *${st}*`
     : `🧾 *Order ${rec.id}*\n🧾 Invoice: *${rec.invoiceNo}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`;
 }
 async function setOrderStatus(sock, rec, status, notifyCustomer = true, opts = {}) {
@@ -641,6 +646,8 @@ async function setOrderStatus(sock, rec, status, notifyCustomer = true, opts = {
     } else {
       const msg = rec.lang === 'si'
         ? `📌 ඔබේ Order *${rec.id}* එකේ status එක: *${STATUS_SI[status] || status}*`
+        : rec.lang === 'ta'
+        ? `📌 உங்கள் Order *${rec.id}* நிலை: *${STATUS_TA[status] || status}*`
         : `📌 Your order *${rec.id}* status: *${status}*`;
       try { await sock.sendMessage(rec.jid, { text: withWebsite(msg) }); } catch (e) { console.error('status notify fail', e.message); }
     }
@@ -743,7 +750,7 @@ ${DIV}
   en: {
     welcome: `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 Welcome! Browse and order right here, just like the website.\n${DIV}\n👉 Type the number or the name (e.g. *1* or *Netflix*):`,
     tabProducts: 'Products', tabAll: 'All', tabBoost: 'Boost', tabPremium: 'Premium', tabTools: 'Tools',
-    tabSearch: 'Search', tabContact: 'Contact', tabLang: 'Language: සිංහල',
+    tabSearch: 'Search', tabContact: 'Contact', tabLang: 'Language: தமிழ்',
     selectBtn: 'Options',
     pollTitle: '👉 Tap your choice',
     productsTitle: '🛍️ *Products* — pick one:',
@@ -804,6 +811,68 @@ ${DIV}
     renewalRemind: (name, price) => `🔄 Your *${name}* is about to expire! Renew for LKR ${price}. Send *menu* to order.`,
     pauseNotice: (h) => `⏸️ *Bot Paused*\n${DIV}\nThe bot is paused for now. Send *start* anytime to resume, or it will auto-resume in ${h} hours.`, 
   },
+  ta: {
+    welcome: `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 வணக்கம்! வரவேற்கிறோம்.\n🛍️ Website போலவே இங்கேயும் products பார்த்து order செய்யலாம்.\n${DIV}\n👉 எண் அல்லது பெயரை type செய்து அனுப்பவும் (உதா: *1* அல்லது *Netflix*):`,
+    tabProducts: 'Products', tabAll: 'All', tabBoost: 'Boost', tabPremium: 'Premium', tabTools: 'Tools',
+    tabSearch: 'Search', tabContact: 'Contact', tabLang: 'மொழி: සිංහල',
+    selectBtn: 'தேர்ந்தெடுக்கவும்',
+    pollTitle: '👉 உங்கள் தேர்வை tap செய்யவும்',
+    productsTitle: '🛍️ *Products* — ஒன்றைத் தேர்ந்தெடுக்கவும்:',
+    allTitle: '🛍️ *All Items* — ஒன்றைத் தேர்ந்தெடுக்கவும்:',
+    catTitle: (c) => `🛍️ *${c}* — ஒன்றைத் தேர்ந்தெடுக்கவும்:`,
+    itemsTitle: (p) => `*${p}*\nItem ஒன்றைத் தேர்ந்தெடுக்கவும்:`,
+    groupsTitle: (p) => `*${p}* — group ஒன்றைத் தேர்ந்தெடுக்கவும்:`,
+    packagesTitle: (g) => `*${g}*\nPackage தேர்ந்தெடுக்கவும் (எண் அல்லது பெயர் அனுப்பினால் ✅, மீண்டும் அனுப்பினால் நீங்கும்):`,
+    price: 'விலை', delivery: 'Delivery', warranty: 'Warranty', total: 'மொத்தம்',
+    order: 'Order செய்யவும்', back: 'பின்', menu: 'Menu',
+    backRow: 'முந்தைய Menu-க்கு செல்லவும்', menuRow: 'Main Menu-க்கு செல்லவும்',
+    botOff: '⏸️ Bot off செய்யவும்', offRow: 'Bot-ஐ off செய்யவும்',
+    done: 'Done ✅',
+    typeNumber: '👉 எண் அல்லது பெயரை type செய்து அனுப்பவும். உதா: *1* அல்லது *Netflix*\n↩️ பின் *0* · 🏠 Menu *menu* · ⏸️ Bot நிறுத்த *off*',
+    askName: '👤 Order-க்காக உங்கள் *பெயரை* அனுப்பவும்:',
+    askDetails: '📝 இப்போது தேவையான *விவரங்களை* அனுப்பவும் (உதா: account link / username / email):',
+    summaryTitle: '🧾 *Order Summary*',
+    payNow: 'மேலே உள்ள விவரங்களுக்கு பணம் செலுத்தி, *paid* என type செய்து அனுப்பவும்:',
+    paid: 'Paid / செலுத்திவிட்டேன்', contactSeller: 'Contact seller',
+    payMethodTitle: '💳 *கட்டண முறையைத் தேர்ந்தெடுக்கவும்:*',
+    bankRow: '🏦 Bank Transfer', ezcashRow: '🟡 Ez Cash', binanceRow: '🟠 Binance (USDT)',
+    usdtLine: (usdt, total) => `💱 *Rate: 1 USDT = LKR ${CONFIG.USDT_RATE_LKR}*\n💵 செலுத்த வேண்டிய USDT: *${usdt} USDT*  (= LKR ${total})`,
+    methodName: (m) => m === 'bank' ? 'Bank Transfer' : m === 'ezcash' ? 'Ez Cash' : m === 'binance' ? 'Binance (USDT)' : '-',
+    slipVerified: (amt, total, id) => `✅ *Payment received, it has been sent for verification*\n${DIV}\n🧾 Order ID: *${id}*\n💰 Order Total: LKR ${total}\n📨 விற்பனையாளர் சரிபார்த்து உறுதிப்படுத்துவார்.`,
+    slipLess: (amt, total, diff) => `⚠️ *Slip தொகை குறைவு!*\n${DIV}\n💰 Slip-இல் உள்ளது: *LKR ${amt}*\n💰 Order Total: LKR ${total}\n❗ குறைந்த தொகை: *LKR ${diff}*\n📝 மீதியை (LKR ${diff}) செலுத்தி அந்த slip-ஐயும் இங்கே அனுப்பவும்.`,
+    slipMismatch: (chosen, found) => `⚠️ *கட்டண முறை தவறு!*\n${DIV}\nநீங்கள் தேர்ந்தெடுத்தது: *${chosen}*\nஆனால் slip-இல் உள்ளது: *${found}*\n📝 சரியான முறையில் செலுத்தி slip-ஐ மீண்டும் அனுப்பவும்.`,
+    slipManual: '✅ Payment கிடைத்தது, சரிபார்ப்புக்கு அனுப்பப்பட்டுள்ளது',
+    slipPdfManual: '✅ Payment கிடைத்தது, சரிபார்ப்புக்கு அனுப்பப்பட்டுள்ளது',
+    askProof: 'நன்றி! Payment slip-ஐ *photo* அல்லது *PDF* ஆக இங்கே அனுப்பவும்:',
+    slipOnlyAsk: '⚠️ Payment-ஐ உறுதிப்படுத்த slip-ஐ *photo* அல்லது *PDF* ஆக அனுப்பவும். Text மூலம் payment கிடைத்ததாக எடுக்க முடியாது.',
+    orderDone: (total) => `✅ *Order கிடைத்தது! நன்றி!*\n${DIV}\n📨 Order மற்றும் payment விவரங்கள் விற்பனையாளருக்கு அனுப்பப்பட்டன.\n💰 *மொத்தம்: LKR ${total}*\n⚠️ ${NOTICE.ta}\n📞 விற்பனையாளர் விரைவில் உறுதிப்படுத்துவார்.`,
+    searchAsk: 'தேடும் product பெயரை அனுப்பவும் (உதா: netflix):',
+    noResults: '😔 எதுவும் கிடைக்கவில்லை. வேறு பெயரை முயற்சிக்கவும், அல்லது *menu* அனுப்பவும்.',
+    resultsTitle: '🔎 கிடைத்தவை — ஒன்றைத் தேர்ந்தெடுக்கவும்:',
+    contact: `📞 *Contact / தொடர்பு கொள்ளவும்*\n${DIV}\n📱 WhatsApp: ${CONFIG.CONTACT_NUMBERS}\n🌐 Website: ${CONFIG.WEBSITE}\n${DIV}\nகேள்வி இருந்தால் இந்த எண்களுக்கு WhatsApp செய்யவும்.\n🏠 *menu* அனுப்பினால் menu-க்கு திரும்பலாம்.`,
+    invalid: '⚠️ தவறான தேர்வு. மீண்டும் முயற்சிக்கவும், அல்லது *menu* அனுப்பவும்.',
+    notUnderstood: '🤔 மன்னிக்கவும், புரியவில்லை. எண் அல்லது பெயரை type செய்து அனுப்பவும்:',
+    soldOut: '❌ SOLD OUT (தற்போது இல்லை)',
+    selected: (list, total) => `தேர்ந்தெடுத்தவை:\n${list}\n💰 மொத்தம்: LKR ${total}`,
+    cartEmpty: '⚠️ இன்னும் package தேர்ந்தெடுக்கவில்லை. ஒன்றைத் தேர்ந்தெடுக்கவும்.',
+    cartHint: (total) => `\n💰 இதுவரை மொத்தம்: LKR ${total}\nபல packages ஒரே நேரத்தில் தேர்ந்தெடுக்கலாம் (உதா: 1,3) — முடிந்ததும் *done* type செய்யவும்.`,
+    intentTitle: '✨ *உங்களுக்கு என்ன வேண்டும்?*',
+    newOrder: 'புதிய Order போடவும்',
+    reportOrder: 'Order பிரச்சனையை Report செய்யவும்',
+    reportAsk: 'உங்கள் பிரச்சனை என்ன? விவரத்தை type செய்து அனுப்பவும். (Screenshot இருந்தால் அதையும் அனுப்பவும்)',
+    reportAskText: 'Screenshot கிடைத்தது. இப்போது பிரச்சனை விவரத்தை type செய்து அனுப்பவும்:',
+    reportDone: `📨 *Report கிடைத்தது*\n${DIV}\nஉங்கள் பிரச்சனை பதிவு செய்யப்பட்டுள்ளது. பொறுமையாக இருக்கவும், எங்கள் குழுவில் ஒருவர் விரைவில் உங்களைத் தொடர்பு கொள்வார்.`,
+    tabTrack: 'Order பார்க்கவும்',
+    trackAsk: 'உங்கள் Order ID-ஐ அனுப்பவும் (உதா: DMW-1001):',
+    trackNotFound: '😔 அந்த Order ID கிடைக்கவில்லை. சரியான ID-ஐ அனுப்பவும், அல்லது *menu* அனுப்பவும்.',
+    voiceAsk: '🎤 Voice note கிடைத்தது. மன்னிக்கவும், தற்போது voice புரியாது — type செய்து அனுப்பவும்.',
+    voiceHeard: (txt) => `🎤 நீங்கள் சொன்னது: "${txt}"`,
+    aiNoIdea: '🤔 மன்னிக்கவும், பதில் கிடைக்கவில்லை. Product பெயரை அனுப்பவும் (உதா: netflix price), அல்லது *menu* அனுப்பவும்.',
+    orderIdLine: (id) => `🧾 உங்கள் Order ID: *${id}* (நிலை பார்க்க இந்த ID-ஐ அனுப்பவும்)`,
+    abandonRemind: (id, total) => `⏰ நினைவூட்டல்: உங்கள் Order *${id}*-க்கு இன்னும் payment கிடைக்கவில்லை.\n💰 மொத்தம்: LKR ${total}\nபணம் செலுத்தி screenshot அனுப்பவும்.`,
+    renewalRemind: (name, price) => `🔄 உங்கள் *${name}* முடியப் போகிறது! Renew செய்ய LKR ${price}. Order செய்ய *menu* அனுப்பவும்.`,
+    pauseNotice: (h) => `⏸️ *Bot தற்காலிகமாக நிறுத்தப்பட்டது*\n${DIV}\nBot தற்காலிகமாக நிறுத்தப்பட்டுள்ளது. மீண்டும் வேண்டுமானால் *start* அனுப்பவும். இல்லையெனில் ${h} மணி நேரத்தில் auto தொடங்கும்.`,
+  },
 };
 
 function getSession(jid) {
@@ -831,7 +900,7 @@ function clearCustomerContext(s) {
   s.report = null; s.payMethod = null; s.pendingIntent = null; s.entryIntent = false;
   s.productId = null; s.group = null; s.discount = null; s.paymentStepAt = null;
 }
-const t = (s) => T[s.lang];
+const t = (s) => T[s.lang] || T.en;
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
 const nameOf = (s, o) => (s.lang === 'si' ? (o.nameSi || o.name) : o.name);
 const descOf = (s, o) => (s.lang === 'si' ? (o.descSi || o.desc || '') : (o.desc || ''));
@@ -1163,18 +1232,19 @@ function numberedText(title, lines, extra) {
 }
 
 // ---------- screens ----------
-// FIRST step for every new session: language choice (සිංහල | English).
+// FIRST step for every new session: language choice (සිංහල | English | தமிழ்).
 // Bilingual text on purpose — language is not chosen yet at this point.
 async function showLanguageChoice(sock, jid, s) {
   s.step = 'langChoice'; s.view = null;
   const buttons = [
     { id: 'lang:si', label: 'සිංහල' },
     { id: 'lang:en', label: 'English' },
+    { id: 'lang:ta', label: 'தமிழ்' },
   ];
   s.listMap = buttons.map((b) => b.id);
-  const text = `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 ආයුබෝවන්! / Welcome!\n🌐 Website: ${CONFIG.WEBSITE_URL}\n${DIV}\n🌍 *භාෂාව තෝරන්න / Choose your language:*`;
+  const text = `✨ *${CONFIG.BUSINESS_NAME}* ✨\n👑 _${CONFIG.TAGLINE}_\n${DIV}\n🙏 ආයුබෝවන්! / Welcome! / வணக்கம்!\n🌐 Website: ${CONFIG.WEBSITE_URL}\n${DIV}\n🌍 *භාෂාව තෝරන්න / Choose your language / மொழியைத் தேர்ந்தெடுக்கவும்:*`;
   const fallback = text + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') +
-    '\n👉 අංකය හරි වචනය හරි එවන්න (උදා: 1 හරි සිංහල හරි). / Type the number or word (e.g. 1 or English).';
+    '\n👉 අංකය හරි වචනය හරි එවන්න (උදා: 1 හරි සිංහල හරි). / Type the number or word (e.g. 2 or English). / எண் அல்லது வார்த்தையை அனுப்பவும் (உதா: 3 அல்லது தமிழ்).';
   // Logo + welcome in ONE message: logo image with the full welcome/language
   // text as caption (withLogo), then the Options list bonus as before.
   await sendButtons(sock, jid, s, { text, buttons, fallbackText: fallback, withLogo: true });
@@ -1198,7 +1268,7 @@ async function showIntentChoice(sock, jid, s) {
 // 1) Greeting ("hi", "hello", "හායි"...) → normal flow (language → intent → shop).
 // 2) Product name ("netflix", "canva"...) → that product's poster + items immediately.
 // 3) Any other word → bilingual intent choice (new order / report a problem) directly.
-const GREETING_WORDS = ['hi', 'hello', 'hey', 'hii', 'හායි', 'හලෝ', 'ආයුබෝවන්', 'ayubowan', 'good morning', 'good afternoon', 'good evening', 'සුබ උදෑසනක්', 'සුබ දවසක්', 'start', 'menu', 'මෙනු'];
+const GREETING_WORDS = ['hi', 'hello', 'hey', 'hii', 'හායි', 'හලෝ', 'ආයුබෝවන්', 'ayubowan', 'good morning', 'good afternoon', 'good evening', 'සුබ උදෑසනක්', 'සුබ දවසක්', 'vanakkam', 'வணக்கம்', 'start', 'menu', 'මෙනු'];
 function isGreeting(raw) {
   const v = normWord(raw);
   if (!v) return false;
@@ -1281,9 +1351,11 @@ async function showMainMenu(sock, jid, s) {
   const body = withWebsite(numberedText(x.welcome, entries.map((e) => e.label), x.typeNumber));
   // Logo + menu in ONE message (withLogo): logo image with menu as caption on
   // first contact; if the image send fails, the text menu still goes out.
-  await sendList(sock, jid, s, {
-    text: body, buttonText: x.selectBtn,
-    sections: [{ title: 'Menu', rows: entries.map((e) => ({ id: e.id, title: e.label, description: '' })) }],
+  // v7 (Dimuth 2026-12-30): buttons back on the welcome/main menu — first 3
+  // tappable via gifted-btns, full numbered menu in the body as fallback.
+  await sendButtons(sock, jid, s, {
+    text: body,
+    buttons: entries.slice(0, 3).map((e) => ({ id: e.id, label: e.label })),
     fallbackText: body, withLogo: true,
   });
 }
@@ -1384,8 +1456,8 @@ async function showItemDetail(sock, jid, s, product, item) {
   if (item.delivery) msg += `\n🚚 *${x.delivery}:* ${item.delivery}`;
   if (item.warranty) msg += `\n🛡️ *${x.warranty}:* ${item.warranty}`;
   const d = descOf(s, item);
-  if (d) msg += `\n${DIV}\n📝 *${s.lang === 'si' ? 'විස්තර' : 'Details'}:*\n${trunc(d, 2500)}`;
-  msg += `\n${DIV}\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}`;
+  if (d) msg += `\n${DIV}\n📝 *${s.lang === 'si' ? 'විස්තර' : s.lang === 'ta' ? 'விவரங்கள்' : 'Details'}:*\n${trunc(d, 2500)}`;
+  msg += `\n${DIV}\n⚠️ ${NOTICE[s.lang] || NOTICE.en}`;
   msg = withWebsite(msg);
   const sold = isSold(product.id + '::' + item.name, item.sold);
   if (sold) msg += `\n\n${x.soldOut}`;
@@ -1404,7 +1476,7 @@ async function showConfirm(sock, jid, s) {
   const subTotal = s.selected.reduce((a, l) => a + (l.price || 0), 0);
   const total = discountedTotal(s, subTotal);
   const list = s.selected.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n') + (total < subTotal ? `\n🏷️ Discount ${s.discount.code} (-${s.discount.pct}%): -LKR ${fmt(subTotal - total)}` : '');
-  const msg = x.selected(list, fmt(total)) + `\n\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}`;
+  const msg = x.selected(list, fmt(total)) + `\n\n⚠️ ${NOTICE[s.lang] || NOTICE.en}`;
   const buttons = [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
@@ -1440,7 +1512,7 @@ async function showPayMethod(sock, jid, s, brief) {
   } else {
     const lines = (o.lines || []).map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
     const nameLine = o.name && o.name !== '(website order)' ? `👤 ${o.name}\n` : '';
-    msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${o.id ? x.orderIdLine(o.id) + '\n' : ''}${nameLine}📦 *Items:*\n${lines}\n💰 *${x.total}: LKR ${fmt(o.total)}*\n⚠️ ${s.lang === 'si' ? NOTICE.si : NOTICE.en}\n${DIV}\n${x.payMethodTitle}`);
+    msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${o.id ? x.orderIdLine(o.id) + '\n' : ''}${nameLine}📦 *Items:*\n${lines}\n💰 *${x.total}: LKR ${fmt(o.total)}*\n⚠️ ${NOTICE[s.lang] || NOTICE.en}\n${DIV}\n${x.payMethodTitle}`);
   }
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   // TEXT FIRST (2026-12-13): the numbered choice goes as a PLAIN text message
@@ -1485,7 +1557,7 @@ async function showMethodDetails(sock, jid, s, method) {
 // with the order total. PDF slips: no AI vision — forwarded to owner for manual check.
 // No AI key: slip forwarded to owner, customer told team will check; owner marks .paid.
 function slipMethodLabel(m, lang) {
-  const map = { bank: 'Bank Transfer', ezcash: 'Ez Cash', binance: 'Binance (USDT)', other: lang === 'si' ? 'වෙන method එකක්' : 'another method' };
+  const map = { bank: 'Bank Transfer', ezcash: 'Ez Cash', binance: 'Binance (USDT)', other: lang === 'si' ? 'වෙන method එකක්' : lang === 'ta' ? 'வேறு method' : 'another method' };
   return map[m] || m || '-';
 }
 async function extractSlipDetails(buf) {
@@ -1609,7 +1681,7 @@ async function doPause(sock, jid, s) {
   const x = t(s);
   pauseChat(jid, CONFIG.PAUSE_HOURS);
   const pauseMsg = s.langChosen ? x.pauseNotice(CONFIG.PAUSE_HOURS)
-    : T.si.pauseNotice(CONFIG.PAUSE_HOURS) + '\n\n' + T.en.pauseNotice(CONFIG.PAUSE_HOURS);
+    : T.si.pauseNotice(CONFIG.PAUSE_HOURS) + '\n\n' + T.en.pauseNotice(CONFIG.PAUSE_HOURS) + '\n\n' + T.ta.pauseNotice(CONFIG.PAUSE_HOURS);
   return sendText(sock, jid, pauseMsg);
 }
 
@@ -1620,8 +1692,8 @@ async function route(sock, jid, s, id, senderNumber) {
   if (id === 'bot:off') return doPause(sock, jid, s); // ⏸️ numbered/list "Bot off කරන්න" option
   if (id.startsWith('polltest:')) return sendText(sock, jid, '✅ Poll tap received! Poll එක වැඩ කරනවා.'); // .polltest tap
   if (id === 'menu') { s.cart = []; return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s); }
-  if (id === 'lang:si' || id === 'lang:en') {
-    s.lang = id === 'lang:en' ? 'en' : 'si'; s.langChosen = true;
+  if (id === 'lang:si' || id === 'lang:en' || id === 'lang:ta') {
+    s.lang = id.slice(5); s.langChosen = true;
     // Intent was already picked at the bilingual entry screen → continue straight to shop/report.
     if (s.pendingIntent === 'new') { s.pendingIntent = null; return showMainMenu(sock, jid, s); }
     if (s.pendingIntent === 'report') { s.pendingIntent = null; s.report = {}; s.step = 'reportProblem'; return sendText(sock, jid, T[s.lang].reportAsk); }
@@ -1646,7 +1718,7 @@ async function route(sock, jid, s, id, senderNumber) {
   if (id === 'tab:track') { s.step = 'trackAsk'; return sendText(sock, jid, x.trackAsk); }
   if (id === 'tab:feedback') { return showFeedback(sock, jid, s, s.lang); }
   if (id === 'tab:contact') { return sendText(sock, jid, x.contact); }
-  if (id === 'tab:lang') { s.lang = s.lang === 'si' ? 'en' : 'si'; s.langChosen = true; return showMainMenu(sock, jid, s); }
+  if (id === 'tab:lang') { s.lang = s.lang === 'si' ? 'en' : s.lang === 'en' ? 'ta' : 'si'; s.langChosen = true; return showMainMenu(sock, jid, s); }
 
   if (id === 'back') return goBack(sock, jid, s);
 
@@ -1781,17 +1853,18 @@ function labelsForId(s, id) {
   const map = {
     'lang:si': ['සිංහල', 'sinhala', 'si'],
     'lang:en': ['english', 'en'],
-    'intent:new': ['අලුත් order', 'new order', 'order', 'buy', 'ගන්න', 'ඕඩර්', 'අලුත්', T.si.newOrder, T.en.newOrder],
-    'intent:report': ['report', 'ප්‍රශ්න', 'ප්‍රශ්නයක්', 'problem', 'ගැටලුව', 'report කරන්න', T.si.reportOrder, T.en.reportOrder],
+    'lang:ta': ['tamil', 'தமிழ்', 'ta', 'thamizh'],
+    'intent:new': ['අලුත් order', 'new order', 'order', 'buy', 'ගන්න', 'ඕඩර්', 'අලුත්', T.si.newOrder, T.en.newOrder, T.ta.newOrder],
+    'intent:report': ['report', 'ප්‍රශ්න', 'ප්‍රශ්නයක්', 'problem', 'ගැටලුව', 'report කරන්න', T.si.reportOrder, T.en.reportOrder, T.ta.reportOrder],
     'tab:products': ['products', 'product', 'භාණ්ඩ', 'ප්‍රඩක්ට්'],
     'tab:all': ['all', 'ඔක්කොම', 'සියල්ල', 'all items'],
     'tab:boost': ['boost', 'බූස්ට්'],
     'tab:premium': ['premium', 'ප්‍රීමියම්'],
     'tab:tools': ['tools', 'tool', 'ටූල්ස්'],
     'tab:search': ['search', 'හොයන්න', 'සෙවුම'],
-    'tab:track': ['track', 'track order', 'status', T.si.tabTrack, T.en.tabTrack],
+    'tab:track': ['track', 'track order', 'status', T.si.tabTrack, T.en.tabTrack, T.ta.tabTrack],
     'tab:contact': ['contact', 'අමතන්න', 'contact seller'],
-    'tab:lang': ['language', 'භාෂාව', 'change language'],
+    'tab:lang': ['language', 'භාෂාව', 'change language', 'மொழி', 'tamil', 'தமிழ்'],
     'order': ['order', 'buy', 'ගන්න', 'ඕඩර්', 'order කරන්න'],
     'back': ['back', 'ආපහු', 'පස්සට'],
     'menu': ['menu', 'මෙනු'],
@@ -1801,7 +1874,7 @@ function labelsForId(s, id) {
     'paid': ['paid', 'ගෙව්වා', 'ගෙවලා'],
     'contactseller': ['contact', 'seller', 'contact seller', 'කතා කරන්න'],
     'pkgdone': ['done', 'ඉවරයි', 'හරි'],
-    'bot:off': ['off', 'stop', 'bot off', 'ඕෆ්', 'නවත්තන්න', 'bot නවත්තන්න', 'bot off කරන්න', T.si.botOff, T.en.botOff, T.si.offRow, T.en.offRow],
+    'bot:off': ['off', 'stop', 'bot off', 'ඕෆ්', 'නවත්තන්න', 'bot නවත්තන්න', 'bot off කරන්න', T.si.botOff, T.en.botOff, T.ta.botOff, T.si.offRow, T.en.offRow, T.ta.offRow],
   };
   return map[id] || [];
 }
@@ -1957,7 +2030,7 @@ function detectLang(raw) {
 const FEEDBACK_COUNTS = { total: 62, 'Netflix': 17, 'TikTok': 17, 'Gemini Pro': 9, 'Canva': 8, 'Google AI Plus': 4, 'Claude': 3, 'YouTube': 2, 'Windows': 1, 'Google Veo 3': 1 };
 function feedbackText(lang) {
   const lines = Object.entries(FEEDBACK_COUNTS).filter(([k]) => k !== 'total').map(([k, v]) => `• ${k}: ${v}`).join('\n');
-  if (lang === 'ta') return `⭐ *Customer Feedback — ${FEEDBACK_COUNTS.total}*\n${DIV}\n${lines}\n\n📸 Feedback screenshots: ${CONFIG.WEBSITE_URL} (Feedback tab)`;
+  if (lang === 'ta') return `⭐ *Customer Feedback — மொத்தம் ${FEEDBACK_COUNTS.total}*\n${DIV}\n${lines}\n\n📸 Feedback screenshots பார்க்க website Feedback tab-க்கு செல்லவும்:\n${CONFIG.WEBSITE_URL}`;
   if (lang === 'en') return `⭐ *Customer Feedback — ${FEEDBACK_COUNTS.total} total*\n${DIV}\n${lines}\n\n📸 See feedback screenshots on our website Feedback tab:\n${CONFIG.WEBSITE_URL}`;
   if (lang === 'singlish') return `⭐ *Customer Feedback — okkoma ${FEEDBACK_COUNTS.total}k thiyenawa*\n${DIV}\n${lines}\n\n📸 Feedback screenshots balanna website eke Feedback tab ekata yanna:\n${CONFIG.WEBSITE_URL}`;
   return `⭐ *Customer Feedback — එකතුව ${FEEDBACK_COUNTS.total}යි*\n${DIV}\n${lines}\n\n📸 Feedback screenshots බලන්න website එකේ Feedback tab එකට යන්න:\n${CONFIG.WEBSITE_URL}`;
@@ -2528,6 +2601,30 @@ function kwAnalyze(s, raw) {
   if (has('greeting')) return { intent: 'greeting', product: null };
   return null;
 }
+// v7 greeting (Dimuth 2026-12-30): "hi" → previous welcome WITH buttons
+// (language choice buttons if new, else main menu buttons), once per 15 min.
+// Repeat hi within 15 min → short help message only, no menu/buttons repeat.
+const GREETING_COOLDOWN_MS = 15 * 60 * 1000;
+async function handleGreeting(sock, jid, s, raw) {
+  const now = Date.now();
+  const last = Number(greetingStore[jid] || s.lastGreetingAt || 0);
+  const lang = s.langChosen ? s.lang : (s.detectedLang || detectLang(raw));
+  if (last && now - last < GREETING_COOLDOWN_MS) {
+    await sendText(sock, jid, kwL(lang,
+      '😊 මොකක් හරි උදව්වක් අවශ්‍යද? Product එකේ නම එවන්න, නැත්නම් *menu* කියලා එවන්න.',
+      '😊 Mokak hari udawwak awashyada? Product eke nama ewanna, nathnam *menu* kiyala ewanna.',
+      '😊 Do you need any help? Send a product name, or send *menu*.',
+      '😊 ஏதாவது உதவி வேண்டுமா? Product பெயரை அனுப்பவும், அல்லது *menu* அனுப்பவும்.'));
+    return true;
+  }
+  greetingStore[jid] = now; s.lastGreetingAt = now;
+  for (const k of Object.keys(greetingStore)) if (now - Number(greetingStore[k] || 0) > 24 * 3600000) delete greetingStore[k];
+  try { saveData(); } catch (e) {}
+  s.logoSent = false; // welcome with logo + buttons again, like before
+  if (!s.langChosen) { await showLanguageChoice(sock, jid, s); return true; }
+  await showMainMenu(sock, jid, s);
+  return true;
+}
 async function kwHandle(sock, jid, s, raw, senderNumber) {
   try { if (sock.sendPresenceUpdate) await sock.sendPresenceUpdate('composing', jid); } catch (e) {}
   const r = kwAnalyze(s, raw);
@@ -2542,15 +2639,8 @@ async function kwHandle(sock, jid, s, raw, senderNumber) {
     return true;
   }
   const lang = s.detectedLang || detectLang(raw);
-  if (!s.langChosen) { s.lang = (lang === 'en' || lang === 'ta') ? 'en' : 'si'; s.langChosen = true; }
-  if (r.intent === 'greeting') {
-    await sendText(sock, jid, kwL(lang,
-      '😊 ආයුබෝවන්! කොහොමද? මම හොඳින්.\nමොනවද ඕනි අද? Product එකේ නම එවන්න (උදා: *Netflix*), නැත්තම් *menu* එවන්න.',
-      '😊 Ayubowan! Kohomada? Mama hodain.\nMonawada oni ada? Product eke nama ewanna (uda: *Netflix*), nathnam *menu* ewanna.',
-      '😊 Hi! How are you? I am good.\nWhat do you need today? Send a product name (e.g. *Netflix*) or *menu*.',
-      '🙏 வணக்கம்! DIMUWA PREMIUM TOOL SERVICE.\nProduct பெயரை அனுப்பவும் (உதா: *Netflix*) அல்லது *menu*.'));
-    return true;
-  }
+  if (r.intent === 'greeting') return handleGreeting(sock, jid, s, raw);
+  if (!s.langChosen) { s.lang = (lang === 'en' || lang === 'ta') ? lang : 'si'; s.langChosen = true; }
   if (r.intent === 'showProduct' && r.product) { await showProduct(sock, jid, s, r.product); return true; }
   if (r.intent === 'products') { await showProductList(sock, jid, s, null); return true; }
   if (r.intent === 'report') {
@@ -2810,6 +2900,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   if (s.step === 'langChoice') {
     if (['සිංහල', 'sinhala', 'si', '1'].includes(lower)) return route(sock, jid, s, 'lang:si', senderNumber);
     if (['english', 'en', '2'].includes(lower)) return route(sock, jid, s, 'lang:en', senderNumber);
+    if (['tamil', 'தமிழ்', 'ta', 'thamizh', '3'].includes(lower)) return route(sock, jid, s, 'lang:ta', senderNumber);
   }
 
   // ---- smart entry routing: first message(s) before language is chosen ----
@@ -3352,7 +3443,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v6 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v8 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3551,4 +3642,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS };
