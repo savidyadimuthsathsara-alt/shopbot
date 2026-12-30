@@ -175,7 +175,16 @@ const EMBEDDED_STOCK = {"Netflix Premium 4K 01 Month": [], "_EXAMPLE (delete thi
 // ================= RUNTIME DATA (auto-created data.json — do NOT upload, panel creates it) =================
 // orders / reports / sold overrides / remaining stock are saved at runtime into data.json
 // next to index.js. Dimuth does NOT need to upload data.json — the bot creates it on first run.
-const DATA_FILE = path.join(__dirname, 'data.json');
+// 💾 Persistent data dir (v6 2026-12-30): Railway Volume mount path persists
+// across redeploys, so pairing session + orders survive updates (no re-link).
+// Priority: DATA_DIR env -> RAILWAY_VOLUME_MOUNT_PATH (auto-set by Railway when
+// a Volume is attached, e.g. /data) -> ./data next to index.js (local fallback).
+const DATA_DIR = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || path.join(__dirname, 'data');
+const SESSION_DIR = path.join(DATA_DIR, 'session');
+try { fs.mkdirSync(SESSION_DIR, { recursive: true }); } catch (e) { console.error('data dir create fail', e.message); }
+console.log(`💾 Data dir: ${DATA_DIR} (session: ${SESSION_DIR})`);
+const DATA_FILE = path.join(DATA_DIR, 'data.json');
+try { const legacy = path.join(__dirname, 'data.json'); if (!fs.existsSync(DATA_FILE) && fs.existsSync(legacy)) fs.copyFileSync(legacy, DATA_FILE); } catch (e) {}
 function loadData() {
   try { return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) { return null; }
 }
@@ -3172,8 +3181,8 @@ function startDashboard() {
         // himself after a logout ("Delete the session folder and pair again").
         // Dashboard button deletes it here, then the process exits so Railway
         // restarts the bot fresh → pairing QR/code shows again.
-        const sessionDir = path.resolve(__dirname, 'session');
-        if (sessionDir !== path.resolve(__dirname, 'session')) return sendJson(res, 400, { error: 'Invalid session path' });
+        const sessionDir = path.resolve(SESSION_DIR);
+        if (sessionDir !== path.resolve(DATA_DIR, 'session')) return sendJson(res, 400, { error: 'Invalid session path' });
         try { if (globalSock) { try { await globalSock.logout(); } catch (_) {} } } catch (_) {}
         try { fs.rmSync(sessionDir, { recursive: true, force: true }); } catch (e) { console.error('session delete failed:', e.message); }
         console.log('🗑️ Session folder deleted from dashboard — restarting bot for re-pair...');
@@ -3343,7 +3352,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v5 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v6 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3352,7 +3361,7 @@ async function startBotInner() {
     try { if (typeof globalSock.end === 'function') globalSock.end(undefined); } catch (e) {}
     globalSock = null;
   }
-  const { state, saveCreds } = await useMultiFileAuthState(path.join(__dirname, 'session'));
+  const { state, saveCreds } = await useMultiFileAuthState(SESSION_DIR);
   // Same version source + fallback as DIMUWA MINI BOT (fetchLatestWaWebVersion)
   const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: [2, 3000, 1038544855] }));
   // Same socket options as DIMUWA MINI BOT — do not change (pairing depends on these)
@@ -3542,4 +3551,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession };
