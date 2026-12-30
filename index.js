@@ -2148,16 +2148,16 @@ function kwProductInfo(s, p, lang, focus) {
   const pkgs = p.packages || [];
   let head = `🛍️ *${p.name}*`;
   const lines = [];
-  for (const it of items) {
+  items.forEach((it, idx) => {
     const sold = typeof isSold === 'function' && isSold(p.id + '::' + it.name, it.sold);
-    let l = `• ${it.name} — *LKR ${fmt(it.price)}*`;
+    let l = `${idx + 1}. ${it.name} — *LKR ${fmt(it.price)}*`;
     if (focus !== 'price' || true) {
       if (it.delivery) l += ` · 🚚 ${it.delivery}`;
       if (it.warranty) l += ` · 🛡️ ${it.warranty}`;
     }
     if (sold) l += ' ❌ SOLD OUT';
     lines.push(l);
-  }
+  });
   if (pkgs.length) {
     const groups = [...new Set(pkgs.map((pk) => pk.group))];
     for (const g of groups) {
@@ -2166,12 +2166,69 @@ function kwProductInfo(s, p, lang, focus) {
       lines.push(`• ${g} — LKR ${fmt(min)} ${kwL(lang, 'ඉඳන්', 'idan', 'from', 'முதல்')} (${gp.length} packages)`);
     }
   }
-  const foot = kwL(lang,
+  const foot = items.length ? kwL(lang,
+    `\n\n👉 තෝරන්න අංකය එවන්න (උදා: *1*), නැත්තම් item එකේ නම/කාලය එවන්න (උදා: *${p.name} 1 month*).\n⚠️ ${NOTICE.si}`,
+    `\n\n👉 Thoranna ankaya ewanna (uda: *1*), nathnam item eke nama/kalaya ewanna (uda: *${p.name} 1 month*).\n⚠️ ${NOTICE.si}`,
+    `\n\n👉 To select, send the number (e.g. *1*) or the item/duration (e.g. *${p.name} 1 month*).\n⚠️ ${NOTICE.en}`,
+    `\n\n👉 தேர்ந்தெடுக்க எண்ணை அனுப்பவும் (உதா: *1*) அல்லது item/காலத்தை அனுப்பவும்.\n⚠️ ${NOTICE.en}`)
+  : kwL(lang,
     `\n\n🛍️ Order කරන්න *${p.name}* කියලා එවන්න, නැත්තම් *menu* එවන්න.\n⚠️ ${NOTICE.si}`,
     `\n\n🛍️ Order karanna *${p.name}* kiyala ewanna, nathnam *menu* ewanna.\n⚠️ ${NOTICE.si}`,
     `\n\n🛍️ To order, send *${p.name}* or *menu*.\n⚠️ ${NOTICE.en}`,
     `\n\n🛍️ Order செய்ய *${p.name}* அனுப்பவும்.\n⚠️ ${NOTICE.en}`);
   return head + '\n' + DIV + '\n' + lines.join('\n') + foot;
+}
+
+// v9: product + duration/item in ONE message selects that item directly.
+// "Netflix 01 months", "canva 1 year", "gemini masa 3", "spotify 3 months",
+// Sinhala/Tamil variants. Returns {item, idx} only when unambiguous.
+function kwRequestedDays(low) {
+  const t = ' ' + low + ' ';
+  if (/lifetime|ජීවිත කාලය|வாழ்நாள்/.test(t)) return 3650;
+  if (/\bweekly\b|සතිපතා/.test(t)) return 7;
+  const units = [
+    [360, /(?:year|years|yr|yrs|awurudu|awurudda|අවුරුදු|අවුරුද්ද|வருடம்|வருடங்கள்|varudam)/],
+    [30, /(?:month|months|masa|maasa|මාස|මාසය|மாதம்|மாதங்கள்|maadham|matham)/],
+    [7, /(?:week|weeks|sathi|සති|සතිය|வாரம்|வாரங்கள்)/],
+    [1, /(?:day|days|dina|දින|දවස්|நாள்|நாட்கள்|naal)/],
+  ];
+  for (const [mult, u] of units) {
+    let m = t.match(new RegExp('(\\d{1,3})\\s*' + u.source));
+    if (m) return parseInt(m[1], 10) * mult;
+    m = t.match(new RegExp(u.source + '\\s*(\\d{1,3})'));
+    if (m) return parseInt(m[1], 10) * mult;
+  }
+  return null;
+}
+function kwMatchItem(product, raw) {
+  if (!product || !(product.items || []).length) return null;
+  const low = kwNorm(raw);
+  const wantDays = kwRequestedDays(low);
+  const stop = new Set(['month','months','masa','year','years','awurudu','week','weeks','day','days','premium','account','subscription','service','services','pro','plus','the','eka','ekak','oni','one','ganna','order','buy','price','kiyada','මිල','කීයද','මාස','අවුරුදු','දින','සති','மாதம்','வருடம்']);
+  const aliasWords = new Set();
+  for (const a of [...(KW_ALIASES[product.id] || []), product.name, product.nameSi || ''])
+    kwNorm(a).split(' ').forEach(w => aliasWords.add(w));
+  const rawToks = [...new Set(low.split(' ').map(w => w.replace(/^0+(\d)/, '$1')).filter(w => w.length >= 2 && !stop.has(w) && !aliasWords.has(w)))];
+  let best = null, bestScore = 0, tie = false;
+  (product.items || []).forEach((it, idx) => {
+    if (isSold(product.id + '::' + it.name, it.sold)) return;
+    let score = 0;
+    const itemDays = parseDurationDays(it.name);
+    if (wantDays != null && itemDays != null) {
+      if (Math.abs(itemDays - wantDays) <= 10) score += 100; else score -= 100;
+    } else if (wantDays != null && itemDays == null) score -= 20;
+    const hay = kwNorm(it.name + ' ' + (it.nameSi || '')).split(' ').map(w => w.replace(/^0+(\d)/, '$1'));
+    for (const tok of rawToks) {
+      if (/^\d+$/.test(tok)) { if (hay.includes(tok)) score += 15; }
+      else if (hay.includes(tok)) score += tok.length >= 4 ? 30 : 15;
+      else if (tok.length >= 4 && hay.some(h => h.startsWith(tok) || tok.startsWith(h))) score += 10;
+    }
+    if (score > bestScore) { bestScore = score; best = { item: it, idx }; tie = false; }
+    else if (score === bestScore && score > 0) tie = true;
+  });
+  if (!best || tie) return null;
+  if (wantDays != null) return bestScore >= 90 ? best : null;
+  return bestScore >= 30 ? best : null;
 }
 function kwBoostReply(s, raw, low, lang, product) {
   const typeWords = [
@@ -2426,8 +2483,16 @@ function smallTalkKind(raw) {
 function kwAnalyze(s, raw) {
   const low = kwNorm(raw);
   if (!low || /^\d+$/.test(low)) return null;
-  const lang = (s && s.detectedLang) || detectLang(raw);
-  const product = kwProduct(raw);
+  const _detected = detectLang(raw);
+  // v9: chosen session language wins over English-looking product text
+  // ("Netflix 01 months" in a Sinhala session replies in Sinhala).
+  // Explicit Sinhala/Tamil script still mirrors the customer.
+  const lang = (_detected === 'si' || _detected === 'ta') ? _detected
+    : (s && s.langChosen && s.lang) ? s.lang : ((s && s.detectedLang) || _detected);
+  let product = kwProduct(raw);
+  // bare duration follow-up ("1 month" / "masa 1") uses last product in memory
+  if (!product && s && memOf(s).lastProductId && low.split(' ').length <= 4 && kwRequestedDays(low) != null)
+    product = productById(memOf(s).lastProductId);
   const has = (n) => kwIntent(low, n);
 
   // v4 priority: new-products + normal chat BEFORE stale memory/payment/product fallback
@@ -2443,6 +2508,11 @@ function kwAnalyze(s, raw) {
   if (boost && (/\d/.test(low) || kwHas(low, ['boost', 'බූස්ට්']))) return { intent: 'boost', product, text: boost };
 
   if (!product && has('stock') && kwHas(low, ['මොනවද','monada','monawada','තියෙන්නේ','thiyenne','products','list'])) return { intent: 'products', product: null };
+  // v9: product + duration/item in one message → select that item directly
+  if (product && !has('problem') && !isFeedbackAsk(raw)) {
+    const _sel = kwMatchItem(product, raw);
+    if (_sel) return { intent: 'selectItem', product, item: _sel.item, itemIdx: _sel.idx };
+  }
   const v3 = v3Analyze(s, raw, low, lang, product);
   if (v3) { if (v3.product) { memOf(s).lastProductId = v3.product.id; memOf(s).lastTopic = v3.product.name; } memOf(s).lastIntent = v3.intent; return v3; }
 
@@ -2638,9 +2708,11 @@ async function kwHandle(sock, jid, s, raw, senderNumber) {
     await sendText(sock, jid, withWebsite(rec ? statusText(s.lang, rec) : kwL(s.detectedLang || s.lang, '🧾 Order එකක් හොයාගන්න බැරි වුණා. Order ID එක (DMW-xxxx) එවන්න.', '🧾 Order ekak hoyaganna bari una. Order ID eka (DMW-xxxx) ewanna.', '🧾 No order found for this number. Send your Order ID (DMW-xxxx).', '🧾 Order ID (DMW-xxxx) அனுப்பவும்.')));
     return true;
   }
-  const lang = s.detectedLang || detectLang(raw);
+  const _det2 = detectLang(raw);
+  const lang = (_det2 === 'si' || _det2 === 'ta') ? _det2 : (s.langChosen && s.lang) ? s.lang : (s.detectedLang || _det2);
   if (r.intent === 'greeting') return handleGreeting(sock, jid, s, raw);
   if (!s.langChosen) { s.lang = (lang === 'en' || lang === 'ta') ? lang : 'si'; s.langChosen = true; }
+  if (r.intent === 'selectItem' && r.product && r.item) { await showItemDetail(sock, jid, s, r.product, r.item); return true; }
   if (r.intent === 'showProduct' && r.product) { await showProduct(sock, jid, s, r.product); return true; }
   if (r.intent === 'products') { await showProductList(sock, jid, s, null); return true; }
   if (r.intent === 'report') {
@@ -2648,7 +2720,15 @@ async function kwHandle(sock, jid, s, raw, senderNumber) {
     await sendText(sock, jid, t(s).reportAsk);
     return true;
   }
-  if (r.text) { if (r.intent === 'product-info' && r.product && memOf(s).posterSentFor !== r.product.id) { memOf(s).posterSentFor = r.product.id; await sendPoster(sock, jid, r.product.id, null, `*${r.product.name}*`); } await sendText(sock, jid, withWebsite(r.text)); return true; }
+  if (r.text) {
+    // v9: product info is selectable — typing 1/2/3 picks that item
+    if (r.intent === 'product-info' && r.product && (r.product.items || []).length) {
+      s.step = 'list'; s.view = { kind: 'items', productId: r.product.id, page: 0 }; s.productId = r.product.id;
+      s.listMap = [...r.product.items.map((it, i) => `item:${r.product.id}:${i}`), 'back'];
+    }
+    if (r.intent === 'product-info' && r.product && memOf(s).posterSentFor !== r.product.id) { memOf(s).posterSentFor = r.product.id; await sendPoster(sock, jid, r.product.id, null, `*${r.product.name}*`); }
+    await sendText(sock, jid, withWebsite(r.text)); return true;
+  }
   return false;
 }
 // ---------- end keyword command engine ----------
@@ -2848,7 +2928,8 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       ) {
     const _kwQuestion = looksLikeQuestion(raw) || kwIntent(kwNorm(raw), 'payment') || kwIntent(kwNorm(raw), 'delivery') || kwIntent(kwNorm(raw), 'warranty');
     const _kwSelectionStep = ['list','packages','itemDetail','confirm','payMethod','payment'].includes(s.step);
-    if (!_kwSelectionStep || _kwQuestion || !matchWordChoice(s, raw)) {
+    const _kwItemSelect = (() => { try { const _p = kwProduct(raw); return !!(_p && kwMatchItem(_p, raw)); } catch (e) { return false; } })();
+    if (!_kwSelectionStep || _kwQuestion || _kwItemSelect || !matchWordChoice(s, raw)) {
       if (await kwHandle(sock, jid, s, raw, senderNumber)) return;
     }
   }
@@ -3443,7 +3524,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v8 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v9 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3642,4 +3723,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS };
