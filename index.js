@@ -513,45 +513,193 @@ function invoiceText(rec, kind) {
   ].filter(Boolean).join('\n');
   return `${delivered ? 'PAYMENT CONFIRMED & ORDER DELIVERED ✅' : 'PAYMENT CONFIRMED ✅'}\nDIMUWA BOOST & PREMIUM TOOL SERVICE\nInvoice No: ${rec.invoiceNo}\nOrder ID: ${rec.id}\nDate: ${colomboParts(rec.createdAt).date}\nTime: ${colomboParts(rec.createdAt).time} (Asia/Colombo)\nStatus: PAID${delivered ? ' / DELIVERED' : ''}\n\nPayment Summary:\n${summary}\n\nOrder Details:\n${itemLines}\n${totalLine}${rec.deliveryDetails ? `\n\nYour Account Details:\n${rec.deliveryDetails}` : ''}\n\nThank you for your business! If you need any assistance setting up or logging in, feel free to contact us.\nContact: ${CONFIG.CONTACT_NUMBERS}`;
 }
-// Simple dependency-free PDF (best-effort; text invoice is the mandatory copy).
+// Designed A4 invoice/receipt PDF (2026-12-30 v10) — dependency-free.
+// Layout matches Dimuth's example: logo, navy table, status badge, boxes.
+// Data only from order record + existing CONFIG; nothing invented.
 function makeInvoicePdf(rec, kind) {
-  const rawLines = invoiceText(rec, kind).replace(/\*/g, '').split('\n');
-  const lines = [];
-  for (const raw of rawLines) {
-    let line = String(raw).replace(/[^\x20-\x7E]/g, '').replace(/\s+/g, ' ').trim();
-    if (!line) { lines.push(''); continue; }
-    while (line.length > 92) { let cut = line.lastIndexOf(' ', 92); if (cut < 40) cut = 92; lines.push(line.slice(0, cut)); line = line.slice(cut).trim(); }
-    lines.push(line);
-  }
-  const perPage = 46; const pages = [];
-  for (let i = 0; i < lines.length; i += perPage) pages.push(lines.slice(i, i + perPage));
-  if (!pages.length) pages.push(['INVOICE']);
-  const esc = (t) => t.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
-  const objects = [];
-  const pageIds = pages.map((_, i) => 4 + i * 2);
-  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
-  objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => id + ' 0 R').join(' ')}] /Count ${pages.length} >>`;
-  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-  pages.forEach((pageLines, i) => {
-    const contentId = 5 + i * 2;
-    objects[pageIds[i]] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${contentId} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`;
-    let stream = 'BT /F1 11 Tf 50 790 Td 15 TL\n';
-    pageLines.forEach((line, j) => { stream += `${j ? 'T* ' : ''}(${esc(line)}) Tj\n`; });
-    stream += 'ET';
-    objects[contentId] = `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`;
+  ensureInvoiceNo(rec);
+  const status = kind || rec.status || 'Pending Payment';
+  const paid = status !== 'Pending Payment';
+  const delivered = status === 'Delivered';
+  const items = invoiceQtyLines(rec);
+  const cp = colomboParts(rec.createdAt);
+  const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const dp = String(cp.date).split('-');
+  const dateLong = dp.length === 3 ? `${months[Number(dp[1]) - 1] || ''} ${Number(dp[2])}, ${dp[0]}` : cp.date;
+  const clean = (t) => String(t == null ? '' : t).replace(/[^\x20-\x7E]/g, ' ').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
+  const esc = (t) => clean(t).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+  const money = (n) => 'LKR ' + fmt(Math.round(Number(n) || 0)) + '.00';
+  const wrap = (t, max) => {
+    const words = clean(t).split(' ').filter(Boolean); const out = []; let cur = '';
+    for (const w of words) { if ((cur + ' ' + w).trim().length > max && cur) { out.push(cur); cur = w; } else cur = (cur + ' ' + w).trim(); }
+    if (cur) out.push(cur); return out.length ? out : [''];
+  };
+  const NAVY = '0.07 0.16 0.35', GOLD = '0.78 0.58 0.12', DARK = '0.12 0.14 0.18',
+    GREY = '0.38 0.42 0.48', LIGHT = '0.96 0.97 0.98', LINE = '0.82 0.85 0.90',
+    GREEN = '0.10 0.45 0.22', GREENBG = '0.93 0.98 0.94', ORANGE = '0.72 0.42 0.05', ORANGEBG = '1 0.96 0.88';
+  let c = '';
+  const rect = (x, y, w, h, fill, stroke) => { c += `${fill ? fill + ' rg ' : ''}${stroke ? stroke + ' RG 0.8 w ' : ''}${x} ${y} ${w} ${h} re ${fill && stroke ? 'B' : fill ? 'f' : 'S'}\n`; };
+  const hline = (x, y, w, col, lw) => { c += `${col} RG ${lw || 0.8} w ${x} ${y} m ${x + w} ${y} l S\n`; };
+  const txt = (x, y, font, size, col, t, right) => {
+    const s = clean(t); if (!s) return;
+    const w = s.length * size * (font === 'F2' ? 0.58 : 0.52);
+    c += `BT /${font} ${size} Tf ${col} rg ${(right ? x - w : x).toFixed(1)} ${y} Td (${esc(s)}) Tj ET\n`;
+  };
+  const L = 42, R = 553, W = R - L;
+  // Header: logo + business name | INVOICE/RECEIPT + no/date/badge
+  let hasLogo = false;
+  try { hasLogo = typeof LOGO_B64 === 'string' && LOGO_B64.length > 1000; } catch (e) {}
+  if (hasLogo) c += `q 62 0 0 62 ${L} 742 cm /Im1 Do Q\n`;
+  const hx = hasLogo ? L + 74 : L;
+  txt(hx, 786, 'F2', 15.5, NAVY, 'DIMUWA PREMIUM TOOL SERVICE');
+  txt(hx, 770, 'F3', 9.5, GOLD, 'Your Premium Tool Partner');
+  txt(hx, 756, 'F1', 9, GREY, 'Contact: ' + CONFIG.CONTACT_NUMBERS);
+  txt(R, 786, 'F2', 24, NAVY, paid ? 'RECEIPT' : 'INVOICE', true);
+  txt(R, 768, 'F1', 9, DARK, 'Invoice No: ' + rec.invoiceNo, true);
+  txt(R, 756, 'F1', 9, DARK, 'Date: ' + dateLong, true);
+  const badge = paid ? 'PAID' : 'PENDING PAYMENT';
+  const bw = badge.length * 7.0 + 20;
+  rect(R - bw, 734, bw, 16, paid ? GREENBG : ORANGEBG, paid ? GREEN : ORANGE);
+  txt(R - bw / 2 + badge.length * 3.1, 739.5, 'F2', 8.5, paid ? GREEN : ORANGE, badge, true);
+  hline(L, 724, W, NAVY, 1.6);
+  let y = 706;
+  // Bill to
+  const billLines = [];
+  if (rec.name && rec.name !== '(website order)') billLines.push(rec.name);
+  billLines.push('Customer WhatsApp: +' + String(rec.customer || '').replace(/^\+/, ''));
+  const billH = 24 + billLines.length * 14;
+  rect(L, y - billH, W, billH, LIGHT, LINE);
+  rect(L, y - billH, 3.5, billH, GOLD);
+  txt(L + 12, y - 16, 'F2', 8.5, GREY, 'BILL TO');
+  billLines.forEach((t, i) => txt(L + 12, y - 32 - i * 14, i === 0 && billLines.length > 1 ? 'F2' : 'F1', 10, DARK, t));
+  y -= billH + 16;
+  // Items table
+  rect(L, y - 20, W, 20, NAVY);
+  txt(L + 10, y - 14, 'F2', 8.5, '1 1 1', '#');
+  txt(L + 38, y - 14, 'F2', 8.5, '1 1 1', 'DESCRIPTION');
+  txt(L + 352, y - 14, 'F2', 8.5, '1 1 1', 'QTY');
+  txt(L + 432, y - 14, 'F2', 8.5, '1 1 1', 'UNIT PRICE', true);
+  txt(R - 10, y - 14, 'F2', 8.5, '1 1 1', 'AMOUNT', true);
+  y -= 20;
+  const rows = items.length ? items : [{ name: 'Item', qty: 1, price: rec.total || 0 }];
+  rows.forEach((it, i) => {
+    const desc = wrap(it.name, 52);
+    const rh = Math.max(26, desc.length * 12 + 12);
+    if (i % 2 === 0) rect(L, y - rh, W, rh, '1 1 1', LINE); else rect(L, y - rh, W, rh, LIGHT, LINE);
+    txt(L + 10, y - 17, 'F1', 9.5, DARK, String(i + 1).padStart(2, '0'));
+    desc.forEach((d, j) => txt(L + 38, y - 17 - j * 12, j === 0 ? 'F2' : 'F1', 9.5, DARK, d));
+    txt(L + 355, y - 17, 'F1', 9.5, DARK, String(it.qty));
+    txt(L + 432, y - 17, 'F1', 9.5, DARK, money(it.price), true);
+    txt(R - 10, y - 17, 'F1', 9.5, DARK, money((Number(it.price) || 0) * (Number(it.qty) || 1)), true);
+    y -= rh;
   });
-  let pdf = '%PDF-1.4\n'; const offsets = [0];
-  for (let id = 1; id < objects.length; id++) {
-    if (!objects[id]) continue;
-    offsets[id] = Buffer.byteLength(pdf, 'latin1');
-    pdf += `${id} 0 obj\n${objects[id]}\nendobj\n`;
+  // Totals
+  const subtotal = rows.reduce((a, it) => a + (Number(it.price) || 0) * (Number(it.qty) || 1), 0);
+  const discount = Math.max(0, subtotal - (Number(rec.total) || 0));
+  y -= 8;
+  txt(R - 10, y, 'F1', 9.5, DARK, money(subtotal), true); txt(L + 330, y, 'F1', 9.5, GREY, 'Subtotal'); y -= 15;
+  txt(R - 10, y, 'F1', 9.5, DARK, money(discount), true); txt(L + 330, y, 'F1', 9.5, GREY, 'Discount'); y -= 8;
+  rect(L + 320, y - 22, W - 320, 22, NAVY);
+  txt(L + 330, y - 15, 'F2', 10, '1 1 1', paid ? 'Total Paid' : 'Total Payable');
+  txt(R - 10, y - 15, 'F2', 10, '1 1 1', money(rec.total), true);
+  y -= 40;
+  // Payment / confirmation box
+  const boxRows = [];
+  let boxTitle;
+  if (!paid) {
+    boxTitle = 'PAYMENT DETAILS' + (rec.payMethod ? ' (' + methodLabelEn(rec.payMethod).toUpperCase() + ')' : '');
+    const details = paymentDetailsFor(rec);
+    if (details) {
+      for (const raw of details.split('\n')) {
+        const line = clean(raw); if (!line || /payment details/i.test(line) || /^\d+\.$/.test(line) || /=$/.test(line)) continue;
+        const m = line.match(/^([^:]{2,32}):\s*(.+)$/);
+        if (m) boxRows.push([m[1], m[2]]); else boxRows.push(['', line]);
+      }
+    }
+    if (!boxRows.length) boxRows.push(['Payment', 'Please contact us on WhatsApp for payment details.']);
+  } else {
+    boxTitle = 'PAYMENT CONFIRMATION & BANK REFERENCE';
+    boxRows.push(['Payment Status', 'Completed (PAID)']);
+    if (rec.paySender) boxRows.push(['Sender Name', rec.paySender]);
+    if (rec.payRef) boxRows.push(['Bank Reference No', rec.payRef]);
+    if (rec.paidAt) { const pw = colomboParts(rec.paidAt); boxRows.push(['Payment Date & Time', `${pw.date} ${pw.time}`]); }
+    if (rec.payMethod) boxRows.push(['Payment Method', methodLabelEn(rec.payMethod)]);
+    boxRows.push(['Narration', rec.payNarration || rows.map((r) => r.name).join(', ')]);
   }
-  const xrefAt = Buffer.byteLength(pdf, 'latin1');
-  const count = objects.length;
-  pdf += `xref\n0 ${count}\n0000000000 65535 f \n`;
-  for (let id = 1; id < count; id++) pdf += `${String(offsets[id] || 0).padStart(10, '0')} 00000 n \n`;
-  pdf += `trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
-  return Buffer.from(pdf, 'latin1');
+  const drawBox = (title, rowsIn, bg, border, titleCol) => {
+    const wrapped = rowsIn.map(([k, v]) => [k, wrap(v, k ? 58 : 88)]);
+    const bh = 30 + wrapped.reduce((a, [, vs]) => a + vs.length * 13 + 3, 0);
+    rect(L, y - bh, W, bh, bg, border);
+    txt(L + 12, y - 18, 'F2', 9, titleCol, title);
+    let by = y - 36;
+    for (const [k, vs] of wrapped) {
+      if (k) txt(L + 12, by, 'F1', 9, GREY, k);
+      vs.forEach((v, j) => txt(k ? L + 165 : L + 12, by - j * 13, /Completed/.test(v) ? 'F2' : 'F1', 9, /Completed/.test(v) ? GREEN : DARK, v));
+      by -= vs.length * 13 + 3;
+    }
+    y -= bh + 14;
+  };
+  drawBox(boxTitle, boxRows, '1 1 1', LINE, NAVY);
+  // Delivered account details (only if owner provided)
+  if (delivered && rec.deliveryDetails) {
+    const dRows = String(rec.deliveryDetails).split('\n').map((raw) => {
+      const line = clean(raw); const m = line.match(/^([^:]{2,32}):\s*(.+)$/);
+      return m ? [m[1], m[2]] : ['', line];
+    }).filter(([, v]) => v);
+    if (dRows.length && y > 190) drawBox('DELIVERED ACCOUNT DETAILS', dRows, GREENBG, GREEN, GREEN);
+  }
+  // Instructions
+  if (y > 130) {
+    txt(L, y, 'F2', 9.5, NAVY, 'Important Instructions'); y -= 15;
+    const notes = paid
+      ? ['For any assistance or inquiries, please contact ' + CONFIG.CONTACT_NUMBERS + '.']
+      : ['Please send a clear photo or screenshot of the payment receipt via WhatsApp after completing the payment.',
+         'For any assistance or inquiries, please contact ' + CONFIG.CONTACT_NUMBERS + '.'];
+    for (const n of notes) for (const wline of wrap(n, 96)) { txt(L + 4, y, 'F1', 8.8, DARK, '-  ' + wline); y -= 12.5; }
+    y -= 6;
+  }
+  hline(L, Math.max(y, 74), W, GOLD, 1.2);
+  txt(L + W / 2 + 150, Math.max(y, 74) - 16, 'F2', 9.5, NAVY, paid ? 'Thank you for your payment! - DIMUWA Premium Tool Service' : 'Thank you for choosing DIMUWA Premium Tool Service!', true);
+  txt(L, 42, 'F1', 8, GREY, `DIMUWA Premium Tool Service - ${paid ? 'Paid Receipt' : 'Invoice'} ${rec.invoiceNo}`);
+  txt(R, 42, 'F1', 8, GREY, 'Page 1 of 1', true);
+  // Assemble PDF objects (logo JPEG via DCTDecode when available)
+  const objects = []; const streams = {};
+  objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objects[2] = '<< /Type /Pages /Kids [4 0 R] /Count 1 >>';
+  objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+  objects[6] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
+  objects[7] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>';
+  let resources = '<< /Font << /F1 3 0 R /F2 6 0 R /F3 7 0 R >>';
+  if (hasLogo) {
+    const jpg = Buffer.from(LOGO_B64, 'base64');
+    streams[8] = { dict: `<< /Type /XObject /Subtype /Image /Width 1024 /Height 1024 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpg.length} >>`, data: jpg };
+    resources += ' /XObject << /Im1 8 0 R >>';
+  }
+  resources += ' >>';
+  objects[4] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources ${resources} >>`;
+  streams[5] = { dict: `<< /Length ${Buffer.byteLength(c, 'latin1')} >>`, data: Buffer.from(c, 'latin1') };
+  const chunks = [Buffer.from('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n', 'latin1')];
+  let len = chunks[0].length; const offsets = [0];
+  const maxId = hasLogo ? 8 : 7;
+  for (let id = 1; id <= maxId; id++) {
+    offsets[id] = len;
+    let head, tail = Buffer.from('\nendobj\n', 'latin1');
+    if (streams[id]) {
+      head = Buffer.from(`${id} 0 obj\n${streams[id].dict}\nstream\n`, 'latin1');
+      const end = Buffer.from('\nendstream', 'latin1');
+      chunks.push(head, streams[id].data, end, tail);
+      len += head.length + streams[id].data.length + end.length + tail.length;
+    } else {
+      head = Buffer.from(`${id} 0 obj\n${objects[id]}`, 'latin1');
+      chunks.push(head, tail); len += head.length + tail.length;
+    }
+  }
+  const xrefAt = len;
+  let xref = `xref\n0 ${maxId + 1}\n0000000000 65535 f \n`;
+  for (let id = 1; id <= maxId; id++) xref += `${String(offsets[id] || 0).padStart(10, '0')} 00000 n \n`;
+  xref += `trailer\n<< /Size ${maxId + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
+  chunks.push(Buffer.from(xref, 'latin1'));
+  return Buffer.concat(chunks);
 }
 async function sendInvoice(sock, rec, kind, withPdf = true) {
   if (!sock || !rec) return false;
@@ -3524,7 +3672,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v9 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v10 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
