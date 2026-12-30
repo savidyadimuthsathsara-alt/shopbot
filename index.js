@@ -11,8 +11,10 @@
  * works if buttons don't render. Big lists stay numbered TEXT. Poll/list bonus
  * code remains but is OFF (USE_POLLS/USE_LISTS=false).
  *
- * Pause: Dimuth manual reply in a chat auto-pauses the bot there for PAUSE_HOURS
- * (silent); customer "off" pauses with a notice, "start" resumes; owner .pause/.resume.
+ * Pause (v13, Dimuth 2026-12-30): Dimuth manual reply pauses the bot in
+ * that chat for MANUAL_PAUSE_MINUTES (10) only, then auto-resumes.
+ * Owner .off silences until .on; customer "off" ("start" resumes);
+ * owner .pause/.resume.
  * NOTE: syntax-checked only — NOT live-tested yet. Pair with the bot number and test.
  */
 const fs = require('fs');
@@ -70,7 +72,8 @@ const CONFIG = {
   AI_MODEL: 'gpt-4o-mini',
   AI_BASE_URL: 'https://api.openai.com/v1',
   ABANDON_HOURS: 3, // unpaid order reminder after this many hours (once)
-  PAUSE_HOURS: 3, // ⏸️ bot එක chat එකක තාවකාලිකව pause වෙන පැය ගණන (Dimuth manual reply කළාම / customer "off" එව්වම / .pause command එක) — ඊට පස්සේ auto start වෙනවා; customer ට *start* එවලා කලින් පටන් ගන්නත් පුළුවන්
+  PAUSE_HOURS: 3, // ⏸️ bot එක chat එකක තාවකාලිකව pause වෙන පැය ගණන (customer "off" එව්වම / .pause command එක) — ඊට පස්සේ auto start වෙනවා; customer ට *start* එවලා කලින් පටන් ගන්නත් පුළුවන්
+  MANUAL_PAUSE_MINUTES: 10, // ⏸️ Dimuth manual reply කළාම bot එක ඒ chat එකේ විනාඩි 10ක් විතරක් නවතිනවා, ඊට පස්සේ auto start (v13)
   RENEWAL_REMINDERS: true, // remind 2 days before a delivered item expires
   DASHBOARD_PORT: 3000,
   // 💓 KEEPALIVE (Dimuth ගේ අදහස, 2026-12-14) — hosting එක bot එක sleep
@@ -205,12 +208,17 @@ function isIgnored(senderNumber) {
   const cfgList = (CONFIG.IGNORED_NUMBERS || []).map(normalizeNumber);
   return cfgList.includes(n) || ignoredNumbers.includes(n);
 }
-// ⏸️ Temporary per-chat pause (human takeover / customer "off" / owner .pause).
+// ⏸️ Temporary per-chat pause (manual reply = 10 min only / customer "off" / owner .pause, v13).
 // pausedChats: { jid: expiryTimestampMs } — saved in data.json, survives restart.
 // While paused the bot sends NOTHING in that chat (session state is kept);
 // customer "start" or the PAUSE_HOURS expiry resumes it. This is separate
 // from the permanent .off ignore list above.
 let pausedChats = (_db.pausedChats && typeof _db.pausedChats === 'object') ? _db.pausedChats : {};
+// v13 migration: clear old 3-hour manual-reply pauses saved in data.json
+// once, so already-silenced customers work again after upgrade. New manual
+// pauses last MANUAL_PAUSE_MINUTES (10) only (.off list is separate).
+let pauseMigrationV13 = !!_db.pauseMigrationV13;
+if (!pauseMigrationV13) { pausedChats = {}; pauseMigrationV13 = true; }
 function pauseChat(jid, hours) {
   pausedChats[jid] = Date.now() + (hours || CONFIG.PAUSE_HOURS) * 3600000;
   saveData();
@@ -294,7 +302,7 @@ function messageAgeSec(m) {
   return Math.floor(Date.now() / 1000) - ts;
 }
 function saveData() {
-  try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats, pollMenus: serializePollMenus(), recentMsgIds: [...recentMsgIds].slice(-500), greetings: greetingStore }, null, 1)); }
+  try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats, pauseMigrationV13, pollMenus: serializePollMenus(), recentMsgIds: [...recentMsgIds].slice(-500), greetings: greetingStore }, null, 1)); }
   catch (e) { console.error('data.json save fail', e.message); }
 }
 function saveSold() { saveData(); }
@@ -386,7 +394,7 @@ let QRCodeLib = null;
 try { QRCodeLib = require('qrcode'); } catch (e) { /* optional — dashboard shows status text if missing */ }
 // --- Message cache + retry cache (same as DIMUWA MINI BOT) ---
 // IDs of messages THIS bot sent (through this socket) — used to tell bot-sent
-// fromMe messages apart from Dimuth typing manually on his phone (takeover pause).
+// fromMe messages apart from Dimuth typing manually on his phone .
 const botSentIds = new Set();
 function trackSentId(id) {
   if (!id) return;
@@ -870,7 +878,14 @@ async function setOrderStatus(sock, rec, status, notifyCustomer = true, opts = {
     if (days) rec.expiryDate = new Date(Date.now() + days * 86400000).toISOString();
   }
   saveOrders();
-  if (status === 'Delivered') { try { const _s = sessions.get(rec.jid); if (_s) clearCustomerContext(_s); } catch (e) {} }
+  if (status === 'Delivered') {
+    // v12: delivered customer must be able to chat/order again immediately.
+    // Clear any pause + greeting cooldown on delivery. Owner .off
+    // (ignoredNumbers) is separate and still silences until .on.
+    try { resumeChat(rec.jid); } catch (e) {}
+    try { delete greetingStore[rec.jid]; const _n = normalizeNumber(rec.customer); if (_n) delete greetingStore[_n + '@s.whatsapp.net']; saveData(); } catch (e) {}
+    try { const _s = sessions.get(rec.jid); if (_s) { clearCustomerContext(_s); _s.lastGreetingAt = 0; } } catch (e) {}
+  }
   if (notifyCustomer && sock) {
     if (status === 'Paid' || status === 'Delivered') {
       await sendInvoice(sock, rec, status, true);
@@ -3102,14 +3117,25 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     return sendText(sock, jid, 'Owner commands: .order <number> <item> <amount> [bank|ezcash|binance] | .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> [sender=<name> ref=<ref>] | .processing <id> | .delivered <id> [account details] | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
   }
 
-  // ---- ⏸️ temporary pause (human takeover / customer "off" / owner .pause) ----
+  // ---- ⏸️ temporary pause (manual reply = 10 min only / customer "off" / owner .pause, v13) ----
   // While paused the bot is completely silent in this chat (session state kept,
   // so an in-progress order/report resumes where it left off). Customer "start"
   // resumes immediately; otherwise auto-resume after CONFIG.PAUSE_HOURS.
   const START_WORDS = ['start', '/start', 'පටන්', 'bot start', 'start bot'];
   if (isPaused(jid, senderNumber)) {
-    if (START_WORDS.includes(lower)) {
+    // v12: if this customer's latest order is already Delivered, a fresh
+    // greeting/menu/product message resumes the bot — manual delivery
+    // pause must not silence a delivered customer. .off still silences
+    // (checked earlier via isIgnored).
+    let _deliveredResume = false;
+    try {
+      const _mine = ordersStore.orders.filter(o => o.jid === jid || normalizeNumber(o.customer) === normalizeNumber(senderNumber || jid.split('@')[0]));
+      const _latest = _mine[_mine.length - 1];
+      if (_latest && _latest.status === 'Delivered' && (START_WORDS.includes(lower) || ['hi','hello','hey','menu','ආයුබෝවන්','ayubowan','kohomada','vanakkam','வணக்கம்'].includes(lower) || kwProduct(raw))) _deliveredResume = true;
+    } catch (e) {}
+    if (START_WORDS.includes(lower) || _deliveredResume) {
       resumeChat(jid);
+      try { delete greetingStore[jid]; s.lastGreetingAt = 0; saveData(); } catch (e) {}
       // fall through → normal flow (welcome/menu) below
     } else {
       return; // silent while paused — no menus, no auto replies
@@ -3777,7 +3803,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v11 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v13 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3809,8 +3835,7 @@ async function startBotInner() {
     },
   });
 
-  // Track bot-sent message IDs so Dimuth's manual phone replies can be told
-  // apart from the bot's own sends (needed for the takeover auto-pause).
+  // Track bot-sent message IDs (dedupe / getMessage bookkeeping).
   const _origSendMessage = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...args) => {
     const r = await _origSendMessage(...args);
@@ -3925,19 +3950,17 @@ async function startBotInner() {
             await handleMessage(sock, jid, incoming, CONFIG.OWNER_NUMBER);
             continue;
           }
-          // ⏸️ Manual takeover: Dimuth typed this himself on his phone (NOT a
-          // bot-sent message — those are recognised by their tracked IDs) →
-          // pause the bot in THIS chat for PAUSE_HOURS, silently, so menus
-          // don't keep interrupting his normal chat. The 2s delay covers the
-          // race where a bot send's upsert echo arrives before its ID is tracked.
-          // His own self-chat is skipped (pausing it makes no sense).
+          // ⏸️ Manual takeover (v13): Dimuth typed this himself on his phone
+          // (not a bot-sent message) → pause bot in THIS chat for
+          // MANUAL_PAUSE_MINUTES (10) only, then auto-resume. 2s delay covers
+          // bot-send echo race. Self-chat skipped. .off still until .on.
           const selfJid = normalizeNumber(CONFIG.OWNER_NUMBER) + '@s.whatsapp.net';
           if (jid !== selfJid && !botSentIds.has(m.key.id)) {
             const mid = m.key.id, pjid = jid;
             setTimeout(() => {
               if (!botSentIds.has(mid)) {
-                pauseChat(pjid, CONFIG.PAUSE_HOURS);
-                console.log(`⏸️ Manual reply detected — bot paused in ${pjid} for ${CONFIG.PAUSE_HOURS}h (customer can send "start")`);
+                pauseChat(pjid, CONFIG.MANUAL_PAUSE_MINUTES / 60);
+                console.log(`⏸️ Manual reply detected — bot paused in ${pjid} for ${CONFIG.MANUAL_PAUSE_MINUTES} min (auto-resume; customer can send "start")`);
               }
             }, 2000);
           }
@@ -3976,4 +3999,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats };
