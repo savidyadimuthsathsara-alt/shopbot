@@ -1,0 +1,19 @@
+# DIMUWA Shop Bot — Render free hosting (2026-12-14)
+# render.com එකේ New -> Blueprint වලින් මේ repo එක දුන්නම මේ settings auto එනවා.
+# නැත්තම් New -> Web Service වලින් අතින් හදලා, යට settings ටික ඒ විදිහටම දාන්න.
+services:
+  - type: web
+    name: dimuwatoolbot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # KEEPALIVE_URL ඕන වෙන්නේ log එකේ "no public URL set" කියලා ආවොත් විතරයි.
+      # එතකොට තමන්ගේ onrender.com link එක මෙතනට දාන්න (README-RENDER.md බලන්න).
+      - key: KEEPALIVE_URL
+        sync: false
