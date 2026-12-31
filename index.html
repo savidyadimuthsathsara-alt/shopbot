@@ -698,7 +698,7 @@ function renderStats(st){
     : '<div class="empty-state">මේ period එකේ products නැහැ.</div>';
 }
 async function setReportStatus(id, status){
-  if(status==='Closed' && !confirm(id + ' report එක close කරන්නද? (විසඳුම දුන්නා කියලා mark වෙනවා)')) return;
+  if(status==='Closed' && !confirm(id + ' report එක close කරන්නද? (customer ට ගැටලුව විසඳා ඇත කියලා auto message එකක් යනවා)')) return;
   try { await api('/api/reports/' + encodeURIComponent(id) + '/status', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status}) });
     toast(id + ' → ' + status, 'success'); } catch(e){ toast('Report update failed','error'); }
   loadAll();

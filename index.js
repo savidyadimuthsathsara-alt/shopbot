@@ -285,14 +285,69 @@ for (const r of reportsStore.reports) {
   if (!r.id) r.id = 'RPT-' + (reportsStore.nextId++);
   if (!r.status) r.status = 'Open';
   if (r.closedAt === undefined) r.closedAt = null;
+  if (r.notifiedAt === undefined) r.notifiedAt = null; // v20: close-notification sent marker
 }
 function setReportStatus(id, status) {
   const r = reportsStore.reports.find((x) => x.id === id);
   if (!r) return null;
   r.status = status === 'Closed' ? 'Closed' : 'Open';
   r.closedAt = r.status === 'Closed' ? new Date().toISOString() : null;
+  if (r.status === 'Open') r.notifiedAt = null; // v20: reopen -> next close notifies again
   saveData();
   return r;
+}
+// v21: when a problem report is closed, auto-message the reporter with
+// FULL details: report ID, customer, problem text, reported + closed
+// date/time (Asia/Colombo), status Solved + thank you (their language).
+function reportClosedText(lang, r) {
+  r = r || {};
+  const fmtDT = (d) => { if (!d) return '-'; const c = colomboParts(d); return c.date + ' ' + c.time; };
+  const prob = (r.problem || '-').toString().trim() || '-';
+  const shot = r.hasScreenshot ? 'Yes' : 'No';
+  const L = {
+    si: { head:'✅ *ඔබගේ ගැටලුව විසඳා ඇත*', id:'🆔 Report ID', cust:'📱 Customer', prob:'📝 ඔබ වාර්තා කළ ගැටලුව', rep:'🗓️ වාර්තා කළ දිනය/වේලාව', clo:'🗓️ විසඳූ දිනය/වේලාව', stat:'📌 Status: Solved ✅', shot:'🖼️ Screenshot', tail:'අප සමඟ සිටියාට ස්තූතියි! 🙏\nතවත් ගැටලුවක් ඇත්නම් අපට message එකක් එවන්න.' },
+    en: { head:'✅ *Your problem has been solved*', id:'🆔 Report ID', cust:'📱 Customer', prob:'📝 Problem you reported', rep:'🗓️ Reported date/time', clo:'🗓️ Solved date/time', stat:'📌 Status: Solved ✅', shot:'🖼️ Screenshot', tail:'Thank you for being with us! 🙏\nIf you have any other problem, please message us.' },
+    ta: { head:'✅ *உங்கள் பிரச்சனை தீர்க்கப்பட்டது*', id:'🆔 Report ID', cust:'📱 Customer', prob:'📝 நீங்கள் தெரிவித்த பிரச்சனை', rep:'🗓️ தெரிவித்த தேதி/நேரம்', clo:'🗓️ தீர்க்கப்பட்ட தேதி/நேரம்', stat:'📌 Status: Solved ✅', shot:'🖼️ Screenshot', tail:'எங்களுடன் இருந்ததற்கு நன்றி! 🙏\nவேறு பிரச்சனை இருந்தால் எங்களுக்கு message அனுப்பவும்.' },
+  };
+  const build = (x) => [x.head, '', x.id + ': ' + (r.id || '-'),
+    ...(r.customer ? [x.cust + ': ' + r.customer] : []),
+    x.prob + ': ' + prob,
+    x.shot + ': ' + shot,
+    x.rep + ': ' + fmtDT(r.date) + ' (Asia/Colombo)',
+    x.clo + ': ' + fmtDT(r.closedAt) + ' (Asia/Colombo)',
+    x.stat, '', x.tail].join('\n');
+  if (lang === 'si' || lang === 'en' || lang === 'ta') return build(L[lang]);
+  return build(L.si) + '\n\n' + build(L.en);
+}
+async function notifyReportClosed(sock, r) {
+  if (!sock || !r || r.status !== 'Closed' || r.notifiedAt) return false;
+  const num = normalizeNumber(r.customer);
+  const jid = r.jid || (num ? num + '@s.whatsapp.net' : '');
+  if (!jid) return false;
+  let lang = r.lang || null;
+  if (!lang) { try { const _s = sessions.get(jid); if (_s && _s.langChosen) lang = _s.lang; } catch (e) {} }
+  try {
+    await sock.sendMessage(jid, { text: reportClosedText(lang, r) });
+  } catch (e) { console.error('[REPORT] close-notify send fail', r.id, e.message); return false; }
+  r.notifiedAt = new Date().toISOString();
+  saveData();
+  console.log('[REPORT] close notification sent', r.id, 'to', num || jid);
+  return true;
+}
+// v20 backlog: reports closed before this feature (e.g. the 2 closed on
+// 2026-12-31) have no notifiedAt — notify once if closed within 7 days.
+async function notifyClosedReportBacklog(sock) {
+  if (!sock) return 0;
+  const cutoff = Date.now() - 7 * 24 * 3600 * 1000;
+  let sent = 0;
+  for (const r of reportsStore.reports) {
+    if (r.status !== 'Closed' || r.notifiedAt) continue;
+    const closedTs = r.closedAt ? new Date(r.closedAt).getTime() : 0;
+    if (!closedTs || closedTs < cutoff) continue;
+    if (await notifyReportClosed(sock, r)) sent++;
+  }
+  if (sent) console.log('[REPORT] backlog close notifications sent:', sent);
+  return sent;
 }
 // v19 dashboard period stats (Asia/Colombo calendar day / last 7 days / calendar month / all)
 function colomboDateKey(d) { return colomboParts(d).date; }
@@ -2048,7 +2103,7 @@ async function finishReport(sock, jid, s, senderNumber, rawMsg) {
   const r = s.report || {};
   const hasShot = !!(rawMsg && rawMsg.message && rawMsg.message.imageMessage);
   const ownerMsg = `⚠️ *Order Problem Report — ${CONFIG.BOT_NAME}*\n📱 Customer: ${senderNumber}\n📝 Problem: ${r.problem || '-'}\n🖼️ Screenshot: ${hasShot ? 'sent by customer (forwarded below)' : 'none'}`;
-  reportsStore.reports.push({ id: 'RPT-' + (reportsStore.nextId++), date: new Date().toISOString(), customer: senderNumber, problem: r.problem || '', hasScreenshot: hasShot, status: 'Open', closedAt: null });
+  reportsStore.reports.push({ id: 'RPT-' + (reportsStore.nextId++), date: new Date().toISOString(), customer: senderNumber, jid, lang: s.langChosen ? s.lang : null, problem: r.problem || '', hasScreenshot: hasShot, status: 'Open', closedAt: null, notifiedAt: null });
   saveReports();
   await notifyTeam(sock, ownerMsg);
   if (hasShot) await forwardToTeam(sock, rawMsg);
@@ -3845,7 +3900,9 @@ function startDashboard() {
         if (!['Open','Closed'].includes(body.status)) return sendJson(res, 400, { error: 'bad status' });
         const r = setReportStatus(decodeURIComponent(reportMatch[1]), body.status);
         if (!r) return sendJson(res, 404, { error: 'report not found' });
-        return sendJson(res, 200, { ok: true, report: r });
+        let notified = false;
+        if (r.status === 'Closed') notified = await notifyReportClosed(globalSock, r);
+        return sendJson(res, 200, { ok: true, report: r, notified });
       }
       if (url.pathname === '/api/stock') {
         return sendJson(res, 200, { stock: stockStore });
@@ -4004,7 +4061,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v19 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v21 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -4108,6 +4165,8 @@ async function startBotInner() {
       // v15: do NOT show always online — presence unavailable on connect
       // (markOnlineOnConnect already false). Messages still arrive/reply.
       try { if (sock.sendPresenceUpdate) await sock.sendPresenceUpdate('unavailable'); } catch (e) {}
+      // v20: one-time close notifications for recently-closed reports not yet notified
+      setTimeout(() => { if (botConnected && sock === globalSock) notifyClosedReportBacklog(sock).catch((e) => console.error('[REPORT] backlog fail', e.message)); }, 3000);
       if (pairedNum && pairedNum !== normalizeNumber(CONFIG.BOT_NUMBER)) {
         console.warn(`⚠️ WARNING: Paired WhatsApp number (${pairedNum}) != CONFIG.BOT_NUMBER (${normalizeNumber(CONFIG.BOT_NUMBER)}). Bot එක වැඩ කරන්නේ paired number එකේ — CONFIG එකේ BOT_NUMBER එක හරිද බලන්න.`);
       }
@@ -4223,4 +4282,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats, computeStats, setReportStatus, reportsStore };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats, computeStats, setReportStatus, reportsStore, notifyReportClosed, notifyClosedReportBacklog, reportClosedText };
