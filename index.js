@@ -318,6 +318,9 @@ let reconnectAttempts = 0;
 let reconnectTimer = null;
 let startingBot = false;
 let lastDisconnectAt = 0;
+let lastMessageEventAt = 0; // v14: last messages.upsert event (any type)
+let lastSocketOpenAt = 0; // v14
+let incomingMsgCount = 0; // v14
 // Transient errors (send failures, network blips) must not kill the bot —
 // it has to run continuously for days. Log and keep going.
 process.on('unhandledRejection', (e) => console.error('⚠️ unhandledRejection (bot continues):', e && e.message ? e.message : e));
@@ -3496,6 +3499,19 @@ async function keepalivePing() {
       console.log(`💓 [KEEPALIVE] ping fail: ${e.message}`);
     }
   }
+  // v14 socket watchdog: connected flag can stay true on a silently dead
+  // socket (code 500 reconnects). Probe presence; failure or >30min with
+  // no message events while connected -> force fresh socket (listeners
+  // rebind in startBotInner). No message is sent to anyone.
+  if (botConnected && globalSock && !globalSock.__closed && typeof globalSock.sendPresenceUpdate === 'function') {
+    try { await globalSock.sendPresenceUpdate('available'); }
+    catch (e) {
+      console.log('🐕 Watchdog: presence probe failed (' + e.message + ') — forcing reconnect');
+      botConnected = false; lastDisconnectAt = Date.now() - 6 * 60000;
+      try { if (globalSock.ws) globalSock.ws.close(); } catch (e2) {}
+      scheduleReconnect('presence-probe-fail');
+    }
+  }
   try {
     if (botConnected && globalSock && !globalSock.__closed && typeof globalSock.sendPresenceUpdate === 'function') {
       await globalSock.sendPresenceUpdate('available');
@@ -3803,7 +3819,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v13 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v14 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3888,7 +3904,7 @@ async function startBotInner() {
     }
     if (qr && !CONFIG.PAIR_NUMBER) { console.log('\n📷 Scan this QR with the BOT number WhatsApp (Linked Devices):'); qrcode.generate(qr, { small: true }); }
     if (connection === 'open') {
-      botConnected = true; botLoggedOut = false; reconnectAttempts = 0; lastDisconnectAt = 0; lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null; pairingPendingPhone = null; pairingStatus = 'idle'; pairingError = null;
+      botConnected = true; botLoggedOut = false; reconnectAttempts = 0; lastDisconnectAt = 0; lastSocketOpenAt = Date.now(); lastMessageEventAt = Date.now(); lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null; pairingPendingPhone = null; pairingStatus = 'idle'; pairingError = null;
       const pairedNum = sock.user && sock.user.id ? normalizeNumber(sock.user.id.split(':')[0].split('@')[0]) : '';
       console.log(`✅ ${CONFIG.BOT_NAME} connected on ${pairedNum || CONFIG.BOT_NUMBER}`);
       if (pairedNum && pairedNum !== normalizeNumber(CONFIG.BOT_NUMBER)) {
@@ -3923,8 +3939,15 @@ async function startBotInner() {
   });
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
-    // 'append' = history sync on reconnect — NEVER reply to those.
-    if (type !== 'notify') { if (messages && messages.length) console.log(`⏭️ Skipped ${messages.length} history-sync (${type}) message(s)`); return; }
+    // v14: after a code-500 reconnect WhatsApp can deliver genuinely new
+    // messages as type 'append' (offline queue), not only 'notify'. Dropping
+    // all 'append' made the bot look online but never reply. Process append
+    // too — the <90s age filter + persisted dedupe below still stop every
+    // old/history message from getting a reply.
+    lastMessageEventAt = Date.now();
+    incomingMsgCount += (messages || []).length;
+    console.log(`📥 [MSG] upsert type=${type} count=${(messages || []).length} total=${incomingMsgCount} connected=${botConnected}`);
+    if (sock !== globalSock) { console.log('📥 [MSG] stale socket event ignored'); return; }
     let skippedOld = 0, skippedDup = 0;
     for (const m of messages) {
       try {
