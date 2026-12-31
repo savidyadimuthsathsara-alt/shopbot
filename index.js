@@ -430,7 +430,7 @@ function getCachedMessage(k) {
   return null;
 }
 
-const STATUSES = ['Pending Payment', 'Paid', 'Processing', 'Delivered'];
+const STATUSES = ['Pending Payment', 'Paid', 'Processing', 'Delivered', 'Cancelled'];
 function getOrder(id) { const q = String(id || '').trim().toUpperCase(); return ordersStore.orders.find((o) => o.id === q || (o.invoiceNo && o.invoiceNo.toUpperCase() === q)); }
 function createOrderRecord(s, senderNumber, source) {
   const o = s.order;
@@ -504,7 +504,7 @@ function invoiceText(rec, kind) {
   ensureInvoiceNo(rec);
   const status = kind || rec.status || 'Pending Payment';
   const items = invoiceQtyLines(rec);
-  const itemLines = items.map((l) => `- Item: ${l.name}\n- Quantity: ${String(l.qty).padStart(2, '0')}`).join('\n');
+  const itemLines = items.map((l) => `- Item: ${l.name}\n- Quantity: ${String(l.qty).padStart(2, '0')} x LKR ${fmt(l.price)} = LKR ${fmt((Number(l.price)||0)*(Number(l.qty)||1))}`).join('\n');
   const totalLine = `- Total Amount: LKR ${fmt(rec.total)}.00`;
   const _cp = colomboParts(rec.createdAt);
   const head = `INVOICE - DIMUWA BOOST & PREMIUM TOOL SERVICE\nInvoice No: ${rec.invoiceNo}\nOrder ID: ${rec.id}\nDate: ${_cp.date}\nTime: ${_cp.time} (Asia/Colombo)\nContact: ${CONFIG.CONTACT_NUMBERS}`;
@@ -853,11 +853,11 @@ async function forwardToTeam(sock, rawMsg) {
     catch (e) { console.error('team forward fail', n, e.message); }
   }
 }
-const STATUS_SI = { 'Pending Payment': 'ගෙවීම බලාපොරොත්තුවෙන්', 'Paid': 'ගෙවා ඇත', 'Processing': 'සකසමින් පවතී', 'Delivered': 'ලබා දී ඇත' };
-const STATUS_TA = { 'Pending Payment': 'கட்டணம் நிலுவையில்', 'Paid': 'செலுத்தப்பட்டது', 'Processing': 'செயலாக்கத்தில்', 'Delivered': 'வழங்கப்பட்டது' };
+const STATUS_SI = { 'Pending Payment': 'ගෙවීම බලාපොරොත්තුවෙන්', 'Paid': 'ගෙවා ඇත', 'Processing': 'සකසමින් පවතී', 'Delivered': 'ලබා දී ඇත', 'Cancelled': 'අවලංගු කර ඇත' };
+const STATUS_TA = { 'Pending Payment': 'கட்டணம் நிலுவையில்', 'Paid': 'செலுத்தப்பட்டது', 'Processing': 'செயலாக்கத்தில்', 'Delivered': 'வழங்கப்பட்டது', 'Cancelled': 'ரத்து செய்யப்பட்டது' };
 function statusText(lang, rec) {
   ensureInvoiceNo(rec);
-  const lines = (rec.lines || []).map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
+  const lines = (rec.lines || []).map((l) => `• ${l.name} x${Number(l.qty)||1} — LKR ${fmt((Number(l.price)||0)*(Number(l.qty)||1))}`).join('\n');
   const st = lang === 'si' ? (STATUS_SI[rec.status] || rec.status) : lang === 'ta' ? (STATUS_TA[rec.status] || rec.status) : rec.status;
   return lang === 'si'
     ? `🧾 *Order ${rec.id}*\n🧾 Invoice: *${rec.invoiceNo}*\n${DIV}\n📦 *Items:*\n${lines}\n💰 *Total එක: LKR ${fmt(rec.total)}*\n📌 Status: *${st}*`
@@ -867,6 +867,11 @@ function statusText(lang, rec) {
 }
 async function setOrderStatus(sock, rec, status, notifyCustomer = true, opts = {}) {
   if (!rec || !STATUSES.includes(status)) return false;
+  // v15: cancel guard — a Delivered order can never be cancelled, and a
+  // Cancelled order stays cancelled (no accidental re-activation).
+  if (status === 'Cancelled' && rec.status === 'Delivered') return false;
+  if (rec.status === 'Cancelled' && status !== 'Cancelled') return false;
+  if (status === 'Cancelled') { rec.cancelledAt = new Date().toISOString(); rec.abandonReminded = true; }
   ensureInvoiceNo(rec);
   if (opts.sender) rec.paySender = opts.sender;
   if (opts.ref) rec.payRef = opts.ref;
@@ -892,6 +897,14 @@ async function setOrderStatus(sock, rec, status, notifyCustomer = true, opts = {
   if (notifyCustomer && sock) {
     if (status === 'Paid' || status === 'Delivered') {
       await sendInvoice(sock, rec, status, true);
+    } else if (status === 'Cancelled') {
+      const msg = rec.lang === 'ta'
+        ? `❌ உங்கள் Order *${rec.id}* ரத்து செய்யப்பட்டது. மீண்டும் வேண்டுமானால் *menu* என்று அனுப்பவும். 🙏`
+        : rec.lang === 'en'
+        ? `❌ Your order *${rec.id}* has been cancelled. If you still want it, send *menu* to order again. 🙏`
+        : `❌ ඔබේ Order *${rec.id}* එක අවලංගු කර ඇත. ආයෙත් ඕනි නම් *menu* කියලා එවන්න. 🙏`;
+      try { await sock.sendMessage(rec.jid, { text: withWebsite(msg) }); } catch (e) { console.error('cancel notify fail', e.message); }
+      try { const _s = sessions.get(rec.jid); if (_s) clearCustomerContext(_s); } catch (e) {}
     } else {
       const msg = rec.lang === 'si'
         ? `📌 ඔබේ Order *${rec.id}* එකේ status එක: *${STATUS_SI[status] || status}*`
@@ -1147,8 +1160,79 @@ function clearCustomerContext(s) {
   s.mem = { lastProductId: null, lastTopic: null, lastIntent: null, name: name || '', posterSentFor: null, history: [] };
   s.step = 'main'; s.view = null; s.cart = []; s.selected = []; s.order = null;
   s.report = null; s.payMethod = null; s.pendingIntent = null; s.entryIntent = false;
-  s.productId = null; s.group = null; s.discount = null; s.paymentStepAt = null;
+  s.productId = null; s.group = null; s.discount = null; s.paymentStepAt = null; s.pendingItem = null; s.pendingCart = null;
 }
+
+// ---------- 🛒 cart + quantity (2026-12-31 v16) ----------
+const ct = (s, si, en, ta) => s.lang === 'ta' ? ta : s.lang === 'en' ? en : si;
+function cartLines(s) { return (s.cart || []).map((c) => ({ key: c.key || c.name, name: c.name, price: c.price || 0, qty: Math.max(1, parseInt(c.qty, 10) || 1) })); }
+function cartSubtotal(s) { return cartLines(s).reduce((a, l) => a + l.price * l.qty, 0); }
+function addToCart(s, name, price, qty, key) {
+  if (!Array.isArray(s.cart)) s.cart = [];
+  const k = key || name; const q = Math.min(99, Math.max(1, parseInt(qty, 10) || 1));
+  const at = s.cart.find((c) => (c.key || c.name) === k);
+  if (at) at.qty = Math.min(99, (parseInt(at.qty, 10) || 1) + q);
+  else s.cart.push({ key: k, name, price, qty: q });
+  s.selected = cartLines(s);
+}
+function cartText(s) {
+  const lines = cartLines(s);
+  if (!lines.length) return ct(s, '🛒 Cart එක හිස්.', '🛒 Your cart is empty.', '🛒 Cart காலியாக உள்ளது.');
+  const body = lines.map((l, i) => `${i + 1}. *${l.name}*\n   ${l.qty} x LKR ${fmt(l.price)} = *LKR ${fmt(l.price * l.qty)}*`).join('\n');
+  const sub = cartSubtotal(s); const total = discountedTotal(s, sub);
+  return `🛒 *${ct(s, 'ඔබගේ Cart එක', 'Your Cart', 'உங்கள் Cart')}*\n${DIV}\n${body}\n${DIV}\n💰 *${ct(s, 'එකතුව', 'Grand Total', 'மொத்தம்')}: LKR ${fmt(total)}*` + (total < sub ? `\n🏷️ Discount ${s.discount.code} (-${s.discount.pct}%): -LKR ${fmt(sub - total)}` : '');
+}
+async function showCart(sock, jid, s) {
+  s.step = 'cart'; s.selected = cartLines(s);
+  const buttons = [
+    { id: 'cart:checkout', label: ct(s, '✅ Checkout', '✅ Checkout', '✅ Checkout') },
+    { id: 'cart:addmore', label: ct(s, '➕ තව product එකක්', '➕ Add another', '➕ மற்றொன்று') },
+    { id: 'cart:edit', label: ct(s, '✏️ Qty වෙනස් / Remove', '✏️ Change qty / Remove', '✏️ Qty / Remove') },
+    { id: 'menu', label: t(s).menu }, { id: 'bot:off', label: t(s).botOff },
+  ];
+  s.listMap = buttons.map((b) => b.id);
+  const hint = ct(s,
+    'Qty වෙනස් කරන්න: *1 x3* වගේ එවන්න (1 වෙනි item එක 3ක්). Remove කරන්න: *remove 1*',
+    'Change qty: send *1 x3* (item 1 → qty 3). Remove: *remove 1*',
+    'Qty மாற்ற: *1 x3* அனுப்பவும். Remove: *remove 1*');
+  const msg = withWebsite(cartText(s) + '\n\n' + hint);
+  const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + t(s).typeNumber;
+  await sendButtons(sock, jid, s, { text: msg, buttons, fallbackText: fallback });
+}
+async function showQtyAsk(sock, jid, s, mode) {
+  const it = s.pendingItem; if (!it) return showMainMenu(sock, jid, s);
+  s.pendingCart = { ...it, mode }; s.step = 'qtyAsk';
+  const buttons = [1, 2, 3].map((n) => ({ id: 'qty:' + n, label: String(n) }));
+  buttons.push({ id: 'back', label: t(s).back });
+  s.listMap = buttons.map((b) => b.id);
+  const msg = withWebsite(`📦 *${it.name}* — LKR ${fmt(it.price)}\n\n${ct(s,
+    'කීයක් ඕනිද? අංකයක් එවන්න (උදා: *2*). මුකුත් නොකියා 1ක් ගන්න *1* එවන්න.',
+    'How many do you need? Send a number (e.g. *2*). Send *1* for just one.',
+    'எத்தனை வேண்டும்? எண் அனுப்பவும் (உதா: *2*).')}`);
+  const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n');
+  await sendButtons(sock, jid, s, { text: msg, buttons, fallbackText: fallback });
+}
+async function applyQty(sock, jid, s, qty, senderNumber) {
+  const pc = s.pendingCart; if (!pc) return showMainMenu(sock, jid, s);
+  addToCart(s, pc.name, pc.price, qty, pc.key);
+  const mode = pc.mode; s.pendingCart = null;
+  if (mode === 'buy') return route(sock, jid, s, 'cart:checkout', senderNumber);
+  return showCart(sock, jid, s);
+}
+// Typed cart edits: "1 x3" / "1=3" / "1 3" / "remove 1" / "1 0"
+async function handleCartEditText(sock, jid, s, raw) {
+  const low = String(raw || '').trim().toLowerCase();
+  let m = low.match(/^(?:remove|delete|අයින්|நீக்கு)\s*(\d+)$/);
+  let idx = null, qty = null;
+  if (m) { idx = parseInt(m[1], 10) - 1; qty = 0; }
+  else { m = low.match(/^(\d+)\s*(?:x|=|\s)\s*(\d+)$/); if (m) { idx = parseInt(m[1], 10) - 1; qty = parseInt(m[2], 10); } }
+  if (idx === null || !s.cart[idx]) return false;
+  if (qty <= 0) s.cart.splice(idx, 1); else s.cart[idx].qty = Math.min(99, qty);
+  s.selected = cartLines(s);
+  if (!s.cart.length) { await sendText(sock, jid, withWebsite(cartText(s))); await showProductList(sock, jid, s, null); return true; }
+  await showCart(sock, jid, s); return true;
+}
+
 const t = (s) => T[s.lang] || T.en;
 const fmt = (n) => (n == null ? '—' : Number(n).toLocaleString('en-US'));
 const nameOf = (s, o) => (s.lang === 'si' ? (o.nameSi || o.name) : o.name);
@@ -1596,6 +1680,7 @@ async function showMainMenu(sock, jid, s) {
     { id: 'tab:lang', label: x.tabLang },
     { id: 'bot:off', label: x.botOff },
   ];
+  if ((s.cart || []).length) entries.splice(2, 0, { id: 'cart:view', label: `🛒 Cart (${cartLines(s).reduce((a,l)=>a+l.qty,0)}) — LKR ${fmt(cartSubtotal(s))}` });
   s.listMap = entries.map((e) => e.id);
   const body = withWebsite(numberedText(x.welcome, entries.map((e) => e.label), x.typeNumber));
   // Logo + menu in ONE message (withLogo): logo image with menu as caption on
@@ -1690,7 +1775,7 @@ async function showPackages(sock, jid, s, product, group) {
   rows.push({ id: 'pkgdone', title: x.done, description: '' });
   rows.push({ id: 'back', title: x.back, description: '' });
   rows.push({ id: 'bot:off', title: x.botOff, description: '' });
-  const cartTotal = s.cart.reduce((a, c) => a + (c.price || 0), 0);
+  const cartTotal = cartSubtotal(s);
   const body = numberedText(x.packagesTitle(group),
     pkgs.map((pk) => `${s.cart.some((c) => c.key === keyOf(pk)) ? '✅ ' : ''}${pk.name} — LKR ${fmt(pk.price)}${pk.delivery ? ' (' + pk.delivery + ')' : ''}`),
     x.cartHint(fmt(cartTotal)) + '\n' + x.typeNumber);
@@ -1700,7 +1785,8 @@ async function showPackages(sock, jid, s, product, group) {
 async function showItemDetail(sock, jid, s, product, item) {
   const x = t(s);
   s.step = 'itemDetail'; s.productId = product.id;
-  s.selected = [{ name: item.name, price: item.price }];
+  s.selected = [{ name: item.name, price: item.price, qty: 1 }];
+  s.pendingItem = { name: item.name, price: item.price, key: product.id + '::' + item.name };
   let msg = `✨ *${nameOf(s, item)}* ✨\n${DIV}\n💰 *${x.price}: LKR ${fmt(item.price)}*`;
   if (item.delivery) msg += `\n🚚 *${x.delivery}:* ${item.delivery}`;
   if (item.warranty) msg += `\n🛡️ *${x.warranty}:* ${item.warranty}`;
@@ -1712,7 +1798,9 @@ async function showItemDetail(sock, jid, s, product, item) {
   if (sold) msg += `\n\n${x.soldOut}`;
   const buttons = sold
     ? [{ id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }]
-    : [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
+    : [{ id: 'cart:add', label: ct(s, '🛒 Cart එකට දාන්න', '🛒 Add to cart', '🛒 Cart-இல் சேர்') },
+       { id: 'cart:buy', label: ct(s, '⚡ දැන්ම ගන්න', '⚡ Buy now', '⚡ இப்போது வாங்கு') },
+       { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendPoster(sock, jid, product.id, (product.items || []).indexOf(item), `*${nameOf(s, item)}* — LKR ${fmt(item.price)}`);
@@ -1722,11 +1810,11 @@ async function showItemDetail(sock, jid, s, product, item) {
 async function showConfirm(sock, jid, s) {
   const x = t(s);
   s.step = 'confirm';
-  const subTotal = s.selected.reduce((a, l) => a + (l.price || 0), 0);
+  const subTotal = s.selected.reduce((a, l) => a + (l.price || 0) * (Number(l.qty) || 1), 0);
   const total = discountedTotal(s, subTotal);
-  const list = s.selected.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n') + (total < subTotal ? `\n🏷️ Discount ${s.discount.code} (-${s.discount.pct}%): -LKR ${fmt(subTotal - total)}` : '');
+  const list = s.selected.map((l) => `• ${l.name} x${Number(l.qty)||1} — LKR ${fmt((Number(l.price)||0)*(Number(l.qty)||1))}`).join('\n') + (total < subTotal ? `\n🏷️ Discount ${s.discount.code} (-${s.discount.pct}%): -LKR ${fmt(subTotal - total)}` : '');
   const msg = x.selected(list, fmt(total)) + `\n\n⚠️ ${NOTICE[s.lang] || NOTICE.en}`;
-  const buttons = [{ id: 'order', label: x.order }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }, { id: 'bot:off', label: x.botOff }];
+  const buttons = [{ id: 'cart:checkout', label: '✅ Checkout' }, { id: 'cart:addmore', label: ct(s, '➕ තව product එකක්', '➕ Add another', '➕ மற்றொன்று') }, { id: 'cart:view', label: '🛒 Cart' }, { id: 'back', label: x.back }, { id: 'menu', label: x.menu }];
   s.listMap = buttons.map((b) => b.id);
   const fallback = msg + '\n\n' + buttons.map((b, i) => `${i + 1}. ${b.label}`).join('\n') + '\n' + x.typeNumber;
   await sendButtons(sock, jid, s, { text: msg, buttons, fallbackText: fallback });
@@ -1759,7 +1847,7 @@ async function showPayMethod(sock, jid, s, brief) {
   if (brief) {
     msg = withWebsite(`${x.payMethodTitle}`);
   } else {
-    const lines = (o.lines || []).map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
+    const lines = (o.lines || []).map((l) => `• ${l.name} x${Number(l.qty)||1} — LKR ${fmt((Number(l.price)||0)*(Number(l.qty)||1))}`).join('\n');
     const nameLine = o.name && o.name !== '(website order)' ? `👤 ${o.name}\n` : '';
     msg = withWebsite(`${x.summaryTitle}\n${DIV}\n${o.id ? x.orderIdLine(o.id) + '\n' : ''}${nameLine}📦 *Items:*\n${lines}\n💰 *${x.total}: LKR ${fmt(o.total)}*\n⚠️ ${NOTICE[s.lang] || NOTICE.en}\n${DIV}\n${x.payMethodTitle}`);
   }
@@ -1883,7 +1971,7 @@ async function verifySlip(sock, jid, s, senderNumber, incoming) {
 async function finishOrder(sock, jid, s, senderNumber, proofText, rawMsg, opts) {
   const x = t(s);
   const o = s.order;
-  const lines = o.lines.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
+  const lines = o.lines.map((l) => `• ${l.name} x${Number(l.qty)||1} — LKR ${fmt((Number(l.price)||0)*(Number(l.qty)||1))}`).join('\n');
   const rec = createOrderRecord(s, senderNumber, o.source || 'bot');
   if (rec) { // store payment proof info for the dashboard (slip itself is forwarded to owner WhatsApp)
     rec.proofText = proofText || '';
@@ -1940,7 +2028,7 @@ async function route(sock, jid, s, id, senderNumber) {
   if (!id) return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
   if (id === 'bot:off') return doPause(sock, jid, s); // ⏸️ numbered/list "Bot off කරන්න" option
   if (id.startsWith('polltest:')) return sendText(sock, jid, '✅ Poll tap received! Poll එක වැඩ කරනවා.'); // .polltest tap
-  if (id === 'menu') { s.cart = []; return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s); }
+  if (id === 'menu') { return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s); }
   if (id === 'lang:si' || id === 'lang:en' || id === 'lang:ta') {
     s.lang = id.slice(5); s.langChosen = true;
     // Intent was already picked at the bilingual entry screen → continue straight to shop/report.
@@ -1984,7 +2072,6 @@ async function route(sock, jid, s, id, senderNumber) {
     s.group = g;
     const items = groupItems(p, g);
     if (items.length) return showItems(sock, jid, s, p, items);
-    s.cart = [];
     return showPackages(sock, jid, s, p, g);
   }
   if (id.startsWith('item:')) {
@@ -2002,17 +2089,24 @@ async function route(sock, jid, s, id, senderNumber) {
     if (!pk) return sendText(sock, jid, x.invalid);
     const key = `${p.name} ${g} — ${pk.name}`;
     const at = s.cart.findIndex((c) => c.key === key);
-    if (at >= 0) s.cart.splice(at, 1); else s.cart.push({ key, name: key, price: pk.price });
+    if (at >= 0) s.cart.splice(at, 1); else s.cart.push({ key, name: key, price: pk.price, qty: 1 });
     return showPackages(sock, jid, s, p, g);
   }
   if (id === 'pkgdone') {
     if (!s.cart.length) return sendText(sock, jid, x.cartEmpty);
-    s.selected = s.cart.map((c) => ({ name: c.name, price: c.price }));
-    return showConfirm(sock, jid, s);
+    s.selected = cartLines(s);
+    return showCart(sock, jid, s);
   }
-  if (id === 'order') {
+  if (id === 'cart:add') return showQtyAsk(sock, jid, s, 'add');
+  if (id === 'cart:buy') return showQtyAsk(sock, jid, s, 'buy');
+  if (id.startsWith('qty:')) return applyQty(sock, jid, s, parseInt(id.slice(4), 10) || 1, senderNumber);
+  if (id === 'cart:view') return showCart(sock, jid, s);
+  if (id === 'cart:addmore') return showProductList(sock, jid, s, null);
+  if (id === 'cart:edit') { s.step = 'cartEdit'; return sendText(sock, jid, withWebsite(cartText(s) + '\n\n' + ct(s, 'Qty වෙනස් කරන්න *1 x3* වගේ එවන්න. Remove කරන්න *remove 1* එවන්න. ආපහු cart එකට *cart* එවන්න.', 'Send *1 x3* to change qty, *remove 1* to remove, *cart* to go back.', '*1 x3* அனுப்பவும், *remove 1* நீக்கவும்.'))); }
+  if (id === 'order' || id === 'cart:checkout') {
+    if ((s.cart || []).length) s.selected = cartLines(s);
     if (!s.selected.length) return sendText(sock, jid, x.cartEmpty);
-    const subTotal = s.selected.reduce((a, l) => a + (l.price || 0), 0);
+    const subTotal = s.selected.reduce((a, l) => a + (l.price || 0) * (Number(l.qty) || 1), 0);
     const total = discountedTotal(s, subTotal);
     s.order = { lines: s.selected, total, subTotal, discount: s.discount || null };
     s.step = 'orderName';
@@ -2031,7 +2125,7 @@ async function route(sock, jid, s, id, senderNumber) {
   if (id === 'contactseller') {
     if (s.order) {
       const o = s.order;
-      const lines = o.lines.map((l) => `• ${l.name} — LKR ${fmt(l.price)}`).join('\n');
+      const lines = o.lines.map((l) => `• ${l.name} x${Number(l.qty)||1} — LKR ${fmt((Number(l.price)||0)*(Number(l.qty)||1))}`).join('\n');
       await notifyTeam(sock, `📞 *Customer wants contact — ${CONFIG.BOT_NAME}*\n👤 Name: ${o.name || '-'}\n📱 Customer: ${senderNumber}\n📦 Items:\n${lines}\n💰 Total: LKR ${fmt(o.total)}\n📝 Details: ${o.details || '-'}`);
     }
     return sendText(sock, jid, x.contact);
@@ -2048,6 +2142,8 @@ async function goBack(sock, jid, s) {
     if (p && (p.packages || []).length) return showProduct(sock, jid, s, p);
     if (p) return showItems(sock, jid, s, p, p.items || []);
   }
+  if (s.step === 'qtyAsk' && s.productId) { const p = productById(s.productId); const it = p && (p.items || []).find((i) => s.pendingItem && i.name === s.pendingItem.name); if (p && it) return showItemDetail(sock, jid, s, p, it); }
+  if (s.step === 'cart' || s.step === 'cartEdit') return showMainMenu(sock, jid, s);
   if (s.step === 'confirm' || s.step === 'packages') {
     if (v && v.productId) return showProduct(sock, jid, s, productById(v.productId));
     return showMainMenu(sock, jid, s);
@@ -2115,6 +2211,12 @@ function labelsForId(s, id) {
     'tab:contact': ['contact', 'අමතන්න', 'contact seller'],
     'tab:lang': ['language', 'භාෂාව', 'change language', 'மொழி', 'tamil', 'தமிழ்'],
     'order': ['order', 'buy', 'ගන්න', 'ඕඩර්', 'order කරන්න'],
+    'cart:add': ['add to cart', 'cart එකට දාන්න', 'cart', 'දාන්න'],
+    'cart:buy': ['buy now', 'දැන්ම ගන්න', 'buy', 'ගන්න'],
+    'cart:checkout': ['checkout', 'order', 'ගෙවන්න', 'pay'],
+    'cart:addmore': ['add another', 'තව product', 'තව එකක්', 'more'],
+    'cart:view': ['cart', 'my cart', 'cart එක'],
+    'cart:edit': ['edit', 'change qty', 'qty වෙනස්', 'remove'], 
     'back': ['back', 'ආපහු', 'පස්සට'],
     'menu': ['menu', 'මෙනු'],
     'paymethod:bank': ['bank', 'bank transfer', 'බැංකු', 'bank එක', 'bank transfer එක'],
@@ -2229,6 +2331,8 @@ async function reshowCurrent(sock, jid, s, senderNumber) {
       break;
     }
     case 'confirm': return showConfirm(sock, jid, s);
+    case 'cart': case 'cartEdit': return showCart(sock, jid, s);
+    case 'qtyAsk': return showQtyAsk(sock, jid, s, (s.pendingCart && s.pendingCart.mode) || 'add');
     case 'payMethod': return showPayMethod(sock, jid, s);
     case 'payment': return s.payMethod ? showMethodDetails(sock, jid, s, s.payMethod) : showPayment(sock, jid, s, senderNumber); // createOrderRecord dedupes via o.id
   }
@@ -2945,7 +3049,7 @@ async function handleGreeting(sock, jid, s, raw) {
   return true;
 }
 async function kwHandle(sock, jid, s, raw, senderNumber) {
-  try { if (sock.sendPresenceUpdate) await sock.sendPresenceUpdate('composing', jid); } catch (e) {}
+  try { if (sock.sendPresenceUpdate) { await sock.sendPresenceUpdate('composing', jid); setTimeout(() => { try { sock.sendPresenceUpdate('unavailable'); } catch (e) {} }, 3000); } } catch (e) {}
   const r = kwAnalyze(s, raw);
   if (!r) return false;
   if (r.product) { memOf(s).lastProductId = r.product.id; memOf(s).lastTopic = r.product.name; }
@@ -3075,18 +3179,21 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
         return sendText(sock, jid, '⚠️ ' + e.message + '\nඋදා: .order 0771234567 Netflix 01 Month 900\nBank details එක්ක: .order 0771234567 Canva 1 Year 500 bank');
       }
     }
-    const stMatch = raw.match(/^\.(paid|processing|delivered)\s+((?:dmw-\d+)|(?:inv-\d{4}-\d+))(?:\s+([\s\S]+))?$/i);
+    const stMatch = raw.match(/^\.(paid|processing|delivered|cancel)\s+((?:dmw-\d+)|(?:inv-\d{4}-\d+))(?:\s+([\s\S]+))?$/i);
     if (stMatch) {
       const rec = getOrder(stMatch[2]);
       if (!rec) return sendText(sock, jid, 'Order not found: ' + stMatch[2].toUpperCase());
-      const map = { paid: 'Paid', processing: 'Processing', delivered: 'Delivered' };
+      const map = { paid: 'Paid', processing: 'Processing', delivered: 'Delivered', cancel: 'Cancelled' };
       const cmd = stMatch[1].toLowerCase();
       const args = parseOwnerInvoiceArgs(stMatch[3] || '');
       const opts = cmd === 'delivered'
         ? { sender: args.sender, ref: args.ref, narration: args.narration, details: args.details }
         : { sender: args.sender, ref: args.ref, narration: args.narration };
-      await setOrderStatus(sock, rec, map[cmd], true, opts);
-      return sendText(sock, jid, `✅ ${rec.id} (${ensureInvoiceNo(rec)}) → ${rec.status}\n🧾 Invoice text + PDF customer ට යැව්වා.`);
+      const _ok = await setOrderStatus(sock, rec, map[cmd], true, opts);
+      if (!_ok) return sendText(sock, jid, `⚠️ ${rec.id} cancel කරන්න බැහැ — status එක: ${rec.status} (Delivered order cancel කරන්න බැහැ).`);
+      return sendText(sock, jid, cmd === 'cancel'
+        ? `❌ ${rec.id} (${ensureInvoiceNo(rec)}) → Cancelled\nCustomer ට cancel message එක යැව්වා.`
+        : `✅ ${rec.id} (${ensureInvoiceNo(rec)}) → ${rec.status}\n🧾 Invoice text + PDF customer ට යැව්වා.`);
     }
     if (lower.startsWith('.code')) {
       const parts = raw.trim().split(/\s+/);
@@ -3117,7 +3224,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
       s.pendingBroadcast = arg;
       return sendText(sock, jid, `📣 *Broadcast preview* (${targets.length} customers)\n${DIV}\n${arg}\n\nConfirm කරන්න: .broadcast confirm\nCancel: .broadcast cancel`);
     }
-    return sendText(sock, jid, 'Owner commands: .order <number> <item> <amount> [bank|ezcash|binance] | .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> [sender=<name> ref=<ref>] | .processing <id> | .delivered <id> [account details] | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
+    return sendText(sock, jid, 'Owner commands: .order <number> <item> <amount> [bank|ezcash|binance] | .ping | .polltest | .status | .sold <item name> | .orders | .paid <id> [sender=<name> ref=<ref>] | .processing <id> | .delivered <id> [account details] | .cancel <id> | .off <number> | .on <number> | .offlist | .pause <number> | .resume <number> | .stock <product> | .code add CODE 10 | .code list | .broadcast <msg>');
   }
 
   // ---- ⏸️ temporary pause (manual reply = 10 min only / customer "off" / owner .pause, v13) ----
@@ -3190,7 +3297,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   // Guards keep existing flows: free-text capture steps, numbers, menu/back/off,
   // order IDs, website orders, and current-screen selections are untouched.
   if (raw && !incoming.buttonId && !/^ORDER:/i.test(raw) && !/DMW-\d+/i.test(raw)
-      && !['orderName','orderDetails','reportProblem','paymentProof','search','trackAsk'].includes(s.step)
+      && !['orderName','orderDetails','reportProblem','paymentProof','search','trackAsk','qtyAsk','cart','cartEdit'].includes(s.step)
       && !isInvoiceAsk(raw) && !/INV-\d{4}-\d+/i.test(raw)
       && !/^\d+$/.test(raw.trim())
       && !['menu','මෙනු','back','ආපහු','පස්සට','off','stop','start','/start','done','paid','ගෙව්වා'].includes(lower)
@@ -3268,7 +3375,6 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     if (await kwHandle(sock, jid, s, raw, senderNumber)) return;
   }
   if (['menu', 'start', '/start', 'පටන්', 'මෙනු'].includes(lower)) {
-    s.cart = []; s.selected = [];
     // New sessions start with language choice; mid-session "menu" keeps chosen language.
     return s.langChosen ? showMainMenu(sock, jid, s) : showLanguageChoice(sock, jid, s);
   }
@@ -3279,6 +3385,11 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   }
   if (lower === 'done' && s.step === 'packages') return route(sock, jid, s, 'pkgdone', senderNumber);
   if (lower === 'paid' || lower === 'ගෙව්වා') { if (s.step === 'payment') return route(sock, jid, s, 'paid', senderNumber); }
+  // 🛒 v16 cart: typed quantity / cart edits / cart shortcut
+  if (s.step === 'qtyAsk' && /^\d{1,2}$/.test(raw.trim())) return applyQty(sock, jid, s, parseInt(raw.trim(), 10) || 1, senderNumber);
+  if ((s.step === 'cart' || s.step === 'cartEdit') && await handleCartEditText(sock, jid, s, raw)) return;
+  if (['cart', 'my cart', 'cart එක'].includes(lower) && (s.cart || []).length) return showCart(sock, jid, s);
+  if (lower === 'checkout' && (s.cart || []).length) return route(sock, jid, s, 'cart:checkout', senderNumber);
 
   // ---- free-text steps ----
   if (s.step === 'reportProblem') {
@@ -3307,12 +3418,12 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
     const pkgs = groupPackages(p, s.view.group);
     const picks = [...new Set(raw.split(',').map((v) => parseInt(v.trim(), 10)).filter((n) => n >= 1 && n <= pkgs.length))];
     if (!picks.length) return sendText(sock, jid, x.invalid);
-    s.cart = picks.map((n) => {
+    for (const n of picks) {
       const key = `${p.name} ${s.view.group} — ${pkgs[n - 1].name}`;
-      return { key, name: key, price: pkgs[n - 1].price };
-    });
-    s.selected = s.cart.map((c) => ({ name: c.name, price: c.price }));
-    return showConfirm(sock, jid, s);
+      if (!s.cart.some((c) => (c.key || c.name) === key)) s.cart.push({ key, name: key, price: pkgs[n - 1].price, qty: 1 });
+    }
+    s.selected = cartLines(s);
+    return showCart(sock, jid, s);
   }
 
   // ---- order tracking by ID (typed anywhere) ----
@@ -3339,7 +3450,7 @@ async function handleMessage(sock, jid, incoming, senderNumber) {
   if (wordId) return route(sock, jid, s, wordId, senderNumber);
 
   // ---- unrecognized at a menu step → resend current menu (never go silent) ----
-  const MENU_STEPS = ['langChoice', 'intentChoice', 'main', 'list', 'packages', 'itemDetail', 'confirm', 'payMethod', 'payment'];
+  const MENU_STEPS = ['langChoice', 'intentChoice', 'main', 'list', 'packages', 'itemDetail', 'confirm', 'payMethod', 'payment', 'qtyAsk', 'cart', 'cartEdit'];
   if (MENU_STEPS.includes(s.step) && !looksLikeQuestion(raw)) {
     const nu = s.step === 'langChoice'
       ? '🤔 තේරුණේ නැහැ / Didn\'t understand. අංකය හරි වචනය හරි එවන්න / Type the number or word:'
@@ -3481,7 +3592,7 @@ function readBody(req) {
 }
 // 💓 Keep-alive anti-sleep ping (2026-12-14): every KEEPALIVE_MINUTES,
 // GET own public /health (inbound traffic keeps free/usage hosting awake)
-// + WhatsApp presence 'available' if connected. No message to anyone.
+// + WhatsApp presence 'unavailable' if connected (v15: bot must NOT show always online). No message to anyone.
 let keepaliveTimer = null;
 let keepaliveCount = 0;
 async function keepalivePing() {
@@ -3504,7 +3615,7 @@ async function keepalivePing() {
   // no message events while connected -> force fresh socket (listeners
   // rebind in startBotInner). No message is sent to anyone.
   if (botConnected && globalSock && !globalSock.__closed && typeof globalSock.sendPresenceUpdate === 'function') {
-    try { await globalSock.sendPresenceUpdate('available'); }
+    try { await globalSock.sendPresenceUpdate('unavailable'); }
     catch (e) {
       console.log('🐕 Watchdog: presence probe failed (' + e.message + ') — forcing reconnect');
       botConnected = false; lastDisconnectAt = Date.now() - 6 * 60000;
@@ -3514,7 +3625,7 @@ async function keepalivePing() {
   }
   try {
     if (botConnected && globalSock && !globalSock.__closed && typeof globalSock.sendPresenceUpdate === 'function') {
-      await globalSock.sendPresenceUpdate('available');
+      await globalSock.sendPresenceUpdate('unavailable');
     }
   } catch (e) { /* presence is best-effort only */ }
 }
@@ -3691,7 +3802,8 @@ function startDashboard() {
         const rec = getOrder(decodeURIComponent(statusMatch[1]));
         if (!rec) return sendJson(res, 404, { error: 'order not found' });
         if (!STATUSES.includes(body.status)) return sendJson(res, 400, { error: 'bad status' });
-        await setOrderStatus(globalSock, rec, body.status, true, { sender: body.sender || '', ref: body.ref || '', narration: body.narration || '', details: body.details || '' });
+        const _ok = await setOrderStatus(globalSock, rec, body.status, true, { sender: body.sender || '', ref: body.ref || '', narration: body.narration || '', details: body.details || '' });
+        if (!_ok) return sendJson(res, 400, { error: 'cannot change status from ' + rec.status + ' to ' + body.status });
         return sendJson(res, 200, { ok: true, order: rec });
       }
       // legacy link (old dashboard /set?id=..&s=..) still works
@@ -3819,7 +3931,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-30-v14 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v16 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3907,6 +4019,9 @@ async function startBotInner() {
       botConnected = true; botLoggedOut = false; reconnectAttempts = 0; lastDisconnectAt = 0; lastSocketOpenAt = Date.now(); lastMessageEventAt = Date.now(); lastQrString = null; lastPairingCode = null; lastPairingCodeAt = null; lastPairingNumber = null; pairingPendingPhone = null; pairingStatus = 'idle'; pairingError = null;
       const pairedNum = sock.user && sock.user.id ? normalizeNumber(sock.user.id.split(':')[0].split('@')[0]) : '';
       console.log(`✅ ${CONFIG.BOT_NAME} connected on ${pairedNum || CONFIG.BOT_NUMBER}`);
+      // v15: do NOT show always online — presence unavailable on connect
+      // (markOnlineOnConnect already false). Messages still arrive/reply.
+      try { if (sock.sendPresenceUpdate) await sock.sendPresenceUpdate('unavailable'); } catch (e) {}
       if (pairedNum && pairedNum !== normalizeNumber(CONFIG.BOT_NUMBER)) {
         console.warn(`⚠️ WARNING: Paired WhatsApp number (${pairedNum}) != CONFIG.BOT_NUMBER (${normalizeNumber(CONFIG.BOT_NUMBER)}). Bot එක වැඩ කරන්නේ paired number එකේ — CONFIG එකේ BOT_NUMBER එක හරිද බලන්න.`);
       }

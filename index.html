@@ -323,6 +323,7 @@
         <div class="stat"><div class="stat-label">Pending Payment</div><div class="stat-value gold" id="stPending">0</div></div>
         <div class="stat"><div class="stat-label">Paid</div><div class="stat-value blue" id="stPaid">0</div></div>
         <div class="stat"><div class="stat-label">Delivered</div><div class="stat-value green" id="stDelivered">0</div></div>
+        <div class="stat"><div class="stat-label">Cancelled</div><div class="stat-value" id="stCancelled">0</div></div>
         <div class="stat"><div class="stat-label">Paid + Delivered Total</div><div class="stat-value gold" id="stRevenue" style="font-size:21px">LKR 0</div></div>
         <div class="stat"><div class="stat-label">Problem Reports</div><div class="stat-value red" id="stReports">0</div></div>
       </div>
@@ -394,7 +395,7 @@
         <div class="filter-row">
           <select id="fStatus" onchange="renderOrders()">
             <option value="">All statuses</option>
-            <option>Pending Payment</option><option>Paid</option><option>Processing</option><option>Delivered</option>
+            <option>Pending Payment</option><option>Paid</option><option>Processing</option><option>Delivered</option><option>Cancelled</option>
           </select>
           <input type="date" id="fDate" onchange="renderOrders()">
           <input type="search" id="fSearch" class="grow" placeholder="Search ID / customer / item…" oninput="renderOrders()">
@@ -539,7 +540,7 @@ async function login(){
 function logout(){ sessionStorage.removeItem('dashPw'); PW=''; $('app').classList.add('hidden'); $('login').classList.remove('hidden'); }
 function showApp(){ $('login').classList.add('hidden'); $('app').classList.remove('hidden'); loadAll(); }
 function badge(st){
-  const c = st === 'Delivered' ? 'b-delivered' : st === 'Paid' ? 'b-paid' : st === 'Processing' ? 'b-processing' : 'b-pending';
+  const c = st === 'Delivered' ? 'b-delivered' : st === 'Paid' ? 'b-paid' : st === 'Processing' ? 'b-processing' : st === 'Cancelled' ? 'b-cancelled' : 'b-pending';
   return '<span class="badge ' + c + '">' + esc(st) + '</span>';
 }
 function updateStatusUI(st){
@@ -658,6 +659,7 @@ async function loadAll(){
     $('stPending').textContent = ORDERS.filter(o => o.status === 'Pending Payment').length;
     $('stPaid').textContent = ORDERS.filter(o => o.status === 'Paid').length;
     $('stDelivered').textContent = ORDERS.filter(o => o.status === 'Delivered').length;
+    $('stCancelled').textContent = ORDERS.filter(o => o.status === 'Cancelled').length;
     $('stRevenue').textContent = 'LKR ' + fmt(ORDERS.filter(o => o.status === 'Paid' || o.status === 'Delivered').reduce((a,o) => a + (o.total || 0), 0));
     $('stReports').textContent = REPORTS.length;
     renderOrders(); renderReports(); renderIgnored(ignored); renderStock(stock);
@@ -673,11 +675,11 @@ function renderOrders(){
     return true;
   });
   $('ordersBody').innerHTML = list.map(o => {
-    const items = (o.lines || []).map(l => esc(l.name) + ' — LKR ' + fmt(l.price)).join('<br>') || '-';
+    const items = (o.lines || []).map(l => esc(l.name) + ' x' + (Number(l.qty)||1) + ' — LKR ' + fmt((Number(l.price)||0)*(Number(l.qty)||1))).join('<br>') || '-';
     const methodLabel = o.payMethod ? ({bank:'Bank Transfer',ezcash:'Ez Cash',binance:'Binance (USDT)'}[o.payMethod] || esc(o.payMethod)) : '-';
     const slipLabel = o.hasSlip ? ((o.slipType === 'pdf' ? '📄 PDF slip' : '🖼️ Photo slip') + (o.slipStatus ? ' · ' + esc(o.slipStatus) : '') + (o.verifiedAmount != null ? ' · LKR ' + fmt(o.verifiedAmount) : '')) : '-';
     const proof = 'Method: ' + methodLabel + '<br>Slip: ' + slipLabel + (o.proofText ? '<br>' + esc(o.proofText) : '') + (o.hasProofImage ? '<br>Screenshot (owner WhatsApp එකට forward වුණා)' : '');
-    const acts = ['Paid','Processing','Delivered'].map(s => '<button class="btn small ' + (s === 'Paid' ? 'primary' : s === 'Delivered' ? 'success' : 'warning') + '" ' + (o.status === s ? 'disabled' : '') + ' onclick="setStatus(\'' + esc(o.id) + '\',\'' + s + '\')">' + s + '</button>').join('');
+    const acts = ['Paid','Processing','Delivered'].map(s => '<button class="btn small ' + (s === 'Paid' ? 'primary' : s === 'Delivered' ? 'success' : 'warning') + '" ' + (o.status === s || o.status === 'Cancelled' ? 'disabled' : '') + ' onclick="setStatus(\'' + esc(o.id) + '\',\'' + s + '\')">' + s + '</button>').join('') + (o.status !== 'Delivered' && o.status !== 'Cancelled' ? '<button class="btn small danger" onclick="cancelOrder(\'' + esc(o.id) + '\')">Cancel</button>' : '');
     return '<tr>' +
       '<td data-label="Order ID"><div><b>' + esc(o.id) + '</b><br><span class="muted small">' + esc(o.source || 'bot') + '</span></div></td>' +
       '<td data-label="Date &amp; Time"><div>' + fmtDate(o.createdAt) + '</div></td>' +
@@ -725,6 +727,7 @@ async function addManualOrder(){
   } catch(e) { toast('Manual order එක දාන්න බැරි වුණා', 'error'); }
   loadAll();
 }
+async function cancelOrder(id){ if (!confirm(id + ' order එක cancel කරන්නද? Customer ට cancel message එකක් යනවා.')) return; await setStatus(id, 'Cancelled'); }
 async function setStatus(id, status){
   try {
     await api('/api/orders/' + encodeURIComponent(id) + '/status', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ status }) });
