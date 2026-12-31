@@ -3595,6 +3595,7 @@ function readBody(req) {
 // + WhatsApp presence 'unavailable' if connected (v15: bot must NOT show always online). No message to anyone.
 let keepaliveTimer = null;
 let keepaliveCount = 0;
+let probeFailCount = 0; // v17
 async function keepalivePing() {
   keepaliveCount++;
   const base = String(CONFIG.KEEPALIVE_URL || '').replace(/\/$/, '');
@@ -3610,24 +3611,35 @@ async function keepalivePing() {
       console.log(`💓 [KEEPALIVE] ping fail: ${e.message}`);
     }
   }
-  // v14 socket watchdog: connected flag can stay true on a silently dead
-  // socket (code 500 reconnects). Probe presence; failure or >30min with
-  // no message events while connected -> force fresh socket (listeners
-  // rebind in startBotInner). No message is sent to anyone.
-  if (botConnected && globalSock && !globalSock.__closed && typeof globalSock.sendPresenceUpdate === 'function') {
-    try { await globalSock.sendPresenceUpdate('unavailable'); }
-    catch (e) {
-      console.log('🐕 Watchdog: presence probe failed (' + e.message + ') — forcing reconnect');
-      botConnected = false; lastDisconnectAt = Date.now() - 6 * 60000;
-      try { if (globalSock.ws) globalSock.ws.close(); } catch (e2) {}
-      scheduleReconnect('presence-probe-fail');
+  // v17 robust watchdog: presence send alone can resolve locally on a
+  // silently dead socket (or hang forever) -> race with timeout + a real
+  // server query (fetchStatus). 2 consecutive probe failures, or socket
+  // older than 6h (preventive), force fresh reconnect (session persists,
+  // no relink). Presence stays 'unavailable' (not always online).
+  const now = Date.now();
+  const ageMin = (t) => t ? Math.round((now - t) / 60000) : -1;
+  console.log(`💓 [HEARTBEAT] connected=${botConnected} uptimeMin=${ageMin(startedAt)} socketAgeMin=${ageMin(lastSocketOpenAt)} lastMsgAgeMin=${ageMin(lastMessageEventAt)} msgs=${incomingMsgCount} probeFails=${probeFailCount}`);
+  const forceReconnect = (why) => {
+    console.log('🐕 Watchdog: ' + why + ' — forcing reconnect');
+    botConnected = false; lastDisconnectAt = Date.now() - 6 * 60000; probeFailCount = 0;
+    try { if (globalSock && globalSock.ws) globalSock.ws.close(); } catch (e) {}
+    try { if (globalSock && globalSock.end) globalSock.end(new Error(why)); } catch (e) {}
+    scheduleReconnect(why);
+  };
+  if (botConnected && globalSock && !globalSock.__closed && isRegistered(globalSock)) {
+    if (lastSocketOpenAt && now - lastSocketOpenAt > 6 * 3600000) { forceReconnect('preventive-6h'); return; }
+    const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('probe-timeout')), ms))]);
+    try {
+      if (globalSock.sendPresenceUpdate) await withTimeout(globalSock.sendPresenceUpdate('unavailable'), 15000);
+      const ownJid = globalSock.user && globalSock.user.id;
+      if (ownJid && typeof globalSock.fetchStatus === 'function') await withTimeout(globalSock.fetchStatus(ownJid), 15000);
+      probeFailCount = 0;
+    } catch (e) {
+      probeFailCount++;
+      console.log(`🐕 Watchdog: probe fail ${probeFailCount}/2 (${e.message})`);
+      if (probeFailCount >= 2) forceReconnect('probe-fail-x2');
     }
   }
-  try {
-    if (botConnected && globalSock && !globalSock.__closed && typeof globalSock.sendPresenceUpdate === 'function') {
-      await globalSock.sendPresenceUpdate('unavailable');
-    }
-  } catch (e) { /* presence is best-effort only */ }
 }
 function startKeepalive() {
   if (keepaliveTimer) return; // single global timer — reconnects never duplicate it
@@ -3931,7 +3943,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v16 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v17 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
