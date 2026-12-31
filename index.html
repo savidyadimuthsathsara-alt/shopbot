@@ -259,6 +259,15 @@
     .orders-table td.actions { justify-content: flex-end; flex-wrap: wrap; }
     .orders-table td.actions::before { content: ""; }
   }
+
+  .period-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
+  .period-tabs .btn.active{background:linear-gradient(135deg,#2563eb,#7c3aed);color:#fff;border-color:transparent}
+  .chart{display:flex;align-items:flex-end;gap:6px;height:130px;padding:14px 4px 0;overflow-x:auto}
+  .bar-wrap{flex:1;min-width:26px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+  .bar{width:100%;max-width:38px;background:linear-gradient(180deg,#f5c542,#2563eb);border-radius:6px 6px 0 0;min-height:3px}
+  .bar-label{font-size:10px;color:#aaa;margin-top:5px;white-space:nowrap}
+  .bar-val{font-size:11px;color:#fff;margin-bottom:4px}
+  .top-row{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)}
 </style>
 </head>
 <body>
@@ -317,7 +326,13 @@
 
     <!-- ===== STATS ===== -->
     <section class="section" style="margin-top:10px">
-      <div class="section-title"><h2>📊 Bot Statistics</h2><span>Live overview</span></div>
+      <div class="section-title"><h2>📊 Bot Statistics</h2><span id="statsRange">Live overview</span></div>
+      <div class="period-tabs">
+        <button class="btn small period-btn active" data-period="day" onclick="setPeriod('day')">📅 Day (අද)</button>
+        <button class="btn small period-btn" data-period="week" onclick="setPeriod('week')">🗓️ Weekly (දින 7)</button>
+        <button class="btn small period-btn" data-period="month" onclick="setPeriod('month')">📆 Monthly (මේ මාසේ)</button>
+        <button class="btn small period-btn" data-period="all" onclick="setPeriod('all')">♾️ All</button>
+      </div>
       <div class="stats-grid">
         <div class="stat"><div class="stat-label">Total Orders</div><div class="stat-value" id="stOrders">0</div></div>
         <div class="stat"><div class="stat-label">Pending Payment</div><div class="stat-value gold" id="stPending">0</div></div>
@@ -325,7 +340,13 @@
         <div class="stat"><div class="stat-label">Delivered</div><div class="stat-value green" id="stDelivered">0</div></div>
         <div class="stat"><div class="stat-label">Cancelled</div><div class="stat-value" id="stCancelled">0</div></div>
         <div class="stat"><div class="stat-label">Paid + Delivered Total</div><div class="stat-value gold" id="stRevenue" style="font-size:21px">LKR 0</div></div>
-        <div class="stat"><div class="stat-label">Problem Reports</div><div class="stat-value red" id="stReports">0</div></div>
+        <div class="stat"><div class="stat-label">Open Problem Reports</div><div class="stat-value red" id="stReports">0</div></div>
+      </div>
+      <div class="card" style="margin-top:15px">
+        <h3>📈 Orders / Revenue by Day</h3>
+        <div id="statsChart" class="chart"></div>
+        <h3 style="margin-top:18px">🏆 Top Products</h3>
+        <div id="topProducts"><div class="empty-state">Loading…</div></div>
       </div>
     </section>
 
@@ -413,11 +434,18 @@
 
     <!-- ===== REPORTS ===== -->
     <section class="section">
-      <div class="section-title"><h2>⚠️ Problem Reports</h2><span>Customer complaints</span></div>
+      <div class="section-title"><h2>⚠️ Problem Reports</h2><span id="reportsCount">Customer complaints</span></div>
       <div class="card table-card">
+        <div class="filter-row" style="margin-bottom:14px">
+          <select id="fReportStatus" onchange="renderReports()">
+            <option value="Open" selected>🔴 Open only</option>
+            <option value="Closed">✅ Closed only</option>
+            <option value="">All reports</option>
+          </select>
+        </div>
         <div class="table-wrap">
           <table class="orders-table">
-            <thead><tr><th>Date &amp; Time</th><th>Customer</th><th>Problem</th><th>Screenshot</th></tr></thead>
+            <thead><tr><th>Date &amp; Time</th><th>Customer</th><th>Problem</th><th>Screenshot</th><th>Status</th><th>Action</th></tr></thead>
             <tbody id="reportsBody"></tbody>
           </table>
         </div>
@@ -647,21 +675,43 @@ async function deleteSession(){
     btn.disabled = false; btn.innerHTML = '🗑️ Session Delete කරලා Re-pair කරන්න';
   }
 }
+
+let PERIOD = 'day';
+function setPeriod(p){ PERIOD = p; document.querySelectorAll('.period-btn').forEach(b=>b.classList.toggle('active', b.dataset.period===p)); loadAll(); }
+function renderStats(st){
+  if(!st) return;
+  $('stOrders').textContent = st.orders; $('stPending').textContent = st.pending;
+  $('stPaid').textContent = st.paid; $('stDelivered').textContent = st.delivered;
+  $('stCancelled').textContent = st.cancelled;
+  $('stRevenue').textContent = 'LKR ' + fmt(st.revenue);
+  $('stReports').textContent = st.openReports;
+  $('statsRange').textContent = st.period==='all' ? 'All time' : (st.start + ' → ' + st.end + ' (Asia/Colombo)');
+  const days = st.byDay || []; const max = Math.max(1, ...days.map(d=>d.orders));
+  $('statsChart').innerHTML = days.length ? days.map(d =>
+    '<div class="bar-wrap" title="' + esc(d.date) + ': ' + d.orders + ' orders, LKR ' + fmt(d.revenue) + '">' +
+    '<div class="bar-val">' + d.orders + '</div>' +
+    '<div class="bar" style="height:' + Math.max(3, Math.round(d.orders/max*82)) + 'px"></div>' +
+    '<div class="bar-label">' + esc(d.date.slice(5)) + '</div></div>').join('')
+    : '<div class="empty-state">Chart data නැහැ (All period).</div>';
+  $('topProducts').innerHTML = (st.topProducts||[]).length ? st.topProducts.map((p,i)=>
+    '<div class="top-row"><span>' + (i+1) + '. ' + esc(p.name) + '</span><b>x' + p.qty + ' · LKR ' + fmt(p.revenue) + '</b></div>').join('')
+    : '<div class="empty-state">මේ period එකේ products නැහැ.</div>';
+}
+async function setReportStatus(id, status){
+  if(status==='Closed' && !confirm(id + ' report එක close කරන්නද? (විසඳුම දුන්නා කියලා mark වෙනවා)')) return;
+  try { await api('/api/reports/' + encodeURIComponent(id) + '/status', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({status}) });
+    toast(id + ' → ' + status, 'success'); } catch(e){ toast('Report update failed','error'); }
+  loadAll();
+}
 async function loadAll(){
   try {
-    const [st, orders, reports, ignored, stock] = await Promise.all([
-      api('/api/status'), api('/api/orders'), api('/api/reports'), api('/api/ignored'), api('/api/stock')
+    const [st, orders, reports, ignored, stock, stats] = await Promise.all([
+      api('/api/status'), api('/api/orders'), api('/api/reports'), api('/api/ignored'), api('/api/stock'), api('/api/stats?period=' + PERIOD)
     ]);
     ORDERS = orders.orders || []; REPORTS = reports.reports || [];
     updateStatusUI(st);
     renderPairing(st);
-    $('stOrders').textContent = ORDERS.length;
-    $('stPending').textContent = ORDERS.filter(o => o.status === 'Pending Payment').length;
-    $('stPaid').textContent = ORDERS.filter(o => o.status === 'Paid').length;
-    $('stDelivered').textContent = ORDERS.filter(o => o.status === 'Delivered').length;
-    $('stCancelled').textContent = ORDERS.filter(o => o.status === 'Cancelled').length;
-    $('stRevenue').textContent = 'LKR ' + fmt(ORDERS.filter(o => o.status === 'Paid' || o.status === 'Delivered').reduce((a,o) => a + (o.total || 0), 0));
-    $('stReports').textContent = REPORTS.length;
+    renderStats(stats);
     renderOrders(); renderReports(); renderIgnored(ignored); renderStock(stock);
   } catch(e){ if (String(e.message) === '401') logout(); }
 }
@@ -695,13 +745,22 @@ function renderOrders(){
   $('ordersEmpty').innerHTML = list.length ? '' : '<div class="empty-state">Orders නැහැ (filter එකට ගැලපෙන ඒවා නැහැ).</div>';
 }
 function renderReports(){
-  $('reportsBody').innerHTML = REPORTS.map(r =>
-    '<tr><td data-label="Date &amp; Time"><div>' + fmtDate(r.date) + '</div></td>' +
+  const fs = ($('fReportStatus') || {}).value;
+  const list = REPORTS.filter(r => !fs || (r.status || 'Open') === fs);
+  const open = REPORTS.filter(r => (r.status || 'Open') === 'Open').length;
+  $('reportsCount').textContent = 'Open: ' + open + ' · Closed: ' + (REPORTS.length - open);
+  $('reportsBody').innerHTML = list.map(r => {
+    const closed = r.status === 'Closed';
+    return '<tr><td data-label="Date &amp; Time"><div>' + fmtDate(r.date) + '<br><span class="muted small">' + esc(r.id || '') + '</span></div></td>' +
     '<td data-label="Customer"><div>' + esc(r.customer) + '</div></td>' +
     '<td data-label="Problem"><div>' + esc(r.problem) + '</div></td>' +
-    '<td data-label="Screenshot"><div>' + (r.hasScreenshot ? 'ඔව් (WhatsApp එකට forward වුණා)' : 'නැහැ') + '</div></td></tr>'
-  ).join('');
-  $('reportsEmpty').innerHTML = REPORTS.length ? '' : '<div class="empty-state">Reports නැහැ.</div>';
+    '<td data-label="Screenshot"><div>' + (r.hasScreenshot ? 'ඔව් (WhatsApp එකට forward වුණා)' : 'නැහැ') + '</div></td>' +
+    '<td data-label="Status"><div>' + (closed ? '✅ Closed<br><span class="muted small">' + fmtDate(r.closedAt) + '</span>' : '🔴 Open') + '</div></td>' +
+    '<td data-label="Action" class="actions"><div>' + (closed
+      ? '<button class="btn small warning" onclick="setReportStatus(\'' + esc(r.id) + '\',\'Open\')">↩️ Reopen</button>'
+      : '<button class="btn small success" onclick="setReportStatus(\'' + esc(r.id) + '\',\'Closed\')">✅ Close (Solved)</button>') + '</div></td></tr>';
+  }).join('');
+  $('reportsEmpty').innerHTML = list.length ? '' : '<div class="empty-state">මේ filter එකට reports නැහැ.</div>';
 }
 function renderIgnored(d){
   const all = [...new Set([...(d.configIgnored || []), ...(d.runtimeIgnored || [])])];

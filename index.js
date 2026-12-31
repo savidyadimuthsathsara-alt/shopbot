@@ -279,6 +279,55 @@ function serializePollMenus() {
 const BOT_IS_OWNER = normalizeNumber(CONFIG.BOT_NUMBER) === normalizeNumber(CONFIG.OWNER_NUMBER);
 let ordersStore = (_db.orders && Array.isArray(_db.orders.orders)) ? _db.orders : { nextId: 1001, orders: [] };
 let reportsStore = (_db.reports && Array.isArray(_db.reports.reports)) ? _db.reports : { reports: [] };
+// v19: problem reports get stable ids + Open/Closed status (old reports = Open)
+if (!reportsStore.nextId) reportsStore.nextId = 1001;
+for (const r of reportsStore.reports) {
+  if (!r.id) r.id = 'RPT-' + (reportsStore.nextId++);
+  if (!r.status) r.status = 'Open';
+  if (r.closedAt === undefined) r.closedAt = null;
+}
+function setReportStatus(id, status) {
+  const r = reportsStore.reports.find((x) => x.id === id);
+  if (!r) return null;
+  r.status = status === 'Closed' ? 'Closed' : 'Open';
+  r.closedAt = r.status === 'Closed' ? new Date().toISOString() : null;
+  saveData();
+  return r;
+}
+// v19 dashboard period stats (Asia/Colombo calendar day / last 7 days / calendar month / all)
+function colomboDateKey(d) { return colomboParts(d).date; }
+function addDaysKey(key, n) { const d = new Date(key + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0,10); }
+function computeStats(period, now) {
+  period = ['day','week','month','all'].includes(period) ? period : 'day';
+  const today = colomboDateKey(now || new Date());
+  let start = null, end = today, days = [];
+  if (period === 'day') { start = today; days = [today]; }
+  else if (period === 'week') { start = addDaysKey(today, -6); for (let i=0;i<7;i++) days.push(addDaysKey(start,i)); }
+  else if (period === 'month') { start = today.slice(0,8) + '01'; const dim = new Date(Date.UTC(+today.slice(0,4), +today.slice(5,7), 0)).getUTCDate(); for (let i=1;i<=dim;i++) days.push(today.slice(0,8)+String(i).padStart(2,'0')); end = days[days.length-1]; }
+  const inPeriod = (o) => { if (period==='all') return true; const k = colomboDateKey(o.createdAt); return k >= start && k <= end; };
+  const list = ordersStore.orders.filter(inPeriod);
+  const byDayMap = {}; for (const d of days) byDayMap[d] = { date:d, orders:0, revenue:0 };
+  const prodMap = {};
+  let revenue = 0;
+  for (const o of list) {
+    const paidLike = o.status === 'Paid' || o.status === 'Delivered';
+    if (paidLike) revenue += Number(o.total)||0;
+    const k = colomboDateKey(o.createdAt);
+    if (byDayMap[k]) { byDayMap[k].orders++; if (paidLike) byDayMap[k].revenue += Number(o.total)||0; }
+    for (const l of (o.lines||[])) {
+      const name = l.name || 'Item'; const qty = Number(l.qty)||1;
+      if (!prodMap[name]) prodMap[name] = { name, qty:0, revenue:0 };
+      prodMap[name].qty += qty; if (paidLike) prodMap[name].revenue += (Number(l.price)||0)*qty;
+    }
+  }
+  const cnt = (st) => list.filter(o=>o.status===st).length;
+  return { period, start, end, today, orders:list.length, pending:cnt('Pending Payment'), paid:cnt('Paid'), processing:cnt('Processing'), delivered:cnt('Delivered'), cancelled:cnt('Cancelled'), revenue,
+    openReports: reportsStore.reports.filter(r=>(r.status||'Open')==='Open').length,
+    closedReports: reportsStore.reports.filter(r=>r.status==='Closed').length,
+    topProducts: Object.values(prodMap).sort((a,b)=>b.qty-a.qty||b.revenue-a.revenue).slice(0,5),
+    byDay: days.map(d=>byDayMap[d]) };
+}
+
 let stockStore = (_db.stock && typeof _db.stock === 'object') ? _db.stock : JSON.parse(JSON.stringify(EMBEDDED_STOCK));
 // 🛡️ Recently processed message IDs (dedupe) — reconnect/history replay must
 // never make the bot reply twice to the same message. Persisted in data.json
@@ -1999,7 +2048,7 @@ async function finishReport(sock, jid, s, senderNumber, rawMsg) {
   const r = s.report || {};
   const hasShot = !!(rawMsg && rawMsg.message && rawMsg.message.imageMessage);
   const ownerMsg = `⚠️ *Order Problem Report — ${CONFIG.BOT_NAME}*\n📱 Customer: ${senderNumber}\n📝 Problem: ${r.problem || '-'}\n🖼️ Screenshot: ${hasShot ? 'sent by customer (forwarded below)' : 'none'}`;
-  reportsStore.reports.push({ date: new Date().toISOString(), customer: senderNumber, problem: r.problem || '', hasScreenshot: hasShot });
+  reportsStore.reports.push({ id: 'RPT-' + (reportsStore.nextId++), date: new Date().toISOString(), customer: senderNumber, problem: r.problem || '', hasScreenshot: hasShot, status: 'Open', closedAt: null });
   saveReports();
   await notifyTeam(sock, ownerMsg);
   if (hasShot) await forwardToTeam(sock, rawMsg);
@@ -3787,6 +3836,17 @@ function startDashboard() {
       if (url.pathname === '/api/reports') {
         return sendJson(res, 200, { reports: reportsStore.reports.slice().reverse() });
       }
+      if (url.pathname === '/api/stats') {
+        return sendJson(res, 200, computeStats(url.searchParams.get('period') || 'day'));
+      }
+      const reportMatch = url.pathname.match(/^\/api\/reports\/([^/]+)\/status$/);
+      if (reportMatch && req.method === 'POST') {
+        const body = await readBody(req);
+        if (!['Open','Closed'].includes(body.status)) return sendJson(res, 400, { error: 'bad status' });
+        const r = setReportStatus(decodeURIComponent(reportMatch[1]), body.status);
+        if (!r) return sendJson(res, 404, { error: 'report not found' });
+        return sendJson(res, 200, { ok: true, report: r });
+      }
       if (url.pathname === '/api/stock') {
         return sendJson(res, 200, { stock: stockStore });
       }
@@ -3944,7 +4004,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v18 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v19 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -4163,4 +4223,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats, computeStats, setReportStatus, reportsStore };
