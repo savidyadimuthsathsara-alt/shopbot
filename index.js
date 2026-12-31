@@ -3049,7 +3049,7 @@ async function handleGreeting(sock, jid, s, raw) {
   return true;
 }
 async function kwHandle(sock, jid, s, raw, senderNumber) {
-  try { if (sock.sendPresenceUpdate) { await sock.sendPresenceUpdate('composing', jid); setTimeout(() => { try { sock.sendPresenceUpdate('unavailable'); } catch (e) {} }, 3000); } } catch (e) {}
+  // v18: no composing/typing presence (implies online). Stay unavailable.
   const r = kwAnalyze(s, raw);
   if (!r) return false;
   if (r.product) { memOf(s).lastProductId = r.product.id; memOf(s).lastTopic = r.product.name; }
@@ -3633,6 +3633,7 @@ async function keepalivePing() {
       if (globalSock.sendPresenceUpdate) await withTimeout(globalSock.sendPresenceUpdate('unavailable'), 15000);
       const ownJid = globalSock.user && globalSock.user.id;
       if (ownJid && typeof globalSock.fetchStatus === 'function') await withTimeout(globalSock.fetchStatus(ownJid), 15000);
+      if (globalSock.sendPresenceUpdate) await withTimeout(globalSock.sendPresenceUpdate('unavailable'), 15000);
       probeFailCount = 0;
     } catch (e) {
       probeFailCount++;
@@ -3943,7 +3944,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v17 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v18 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -3975,17 +3976,30 @@ async function startBotInner() {
     },
   });
 
+  // v18 presence: Baileys rc14 creds.update can emit bare <presence/>
+  // (=available) on key churn / incoming msgs, flipping account online
+  // despite markOnlineOnConnect:false. Counter: unavailable often +
+  // after every send/creds.update. Old MINI offline mode did 60s timer.
+  const markOffline = () => { try { if (sock.sendPresenceUpdate && !sock.__closed) sock.sendPresenceUpdate('unavailable').catch(()=>{}); } catch(e){} };
+  const markOfflineSoon = () => { const t=setTimeout(markOffline, 700); if(t.unref)t.unref(); };
+  sock.__markOffline = markOffline;
+  if (sock.__offlineTimer) clearInterval(sock.__offlineTimer);
+  sock.__offlineTimer = setInterval(() => { if (botConnected && globalSock===sock) markOffline(); }, 30000);
+  if (sock.__offlineTimer.unref) sock.__offlineTimer.unref();
   // Track bot-sent message IDs (dedupe / getMessage bookkeeping).
   const _origSendMessage = sock.sendMessage.bind(sock);
   sock.sendMessage = async (...args) => {
     const r = await _origSendMessage(...args);
     if (r && r.key && r.key.id) trackSentId(r.key.id);
+    markOfflineSoon();
     return r;
   };
   const _origRelayMessage = sock.relayMessage.bind(sock);
   sock.relayMessage = async (jid, msg, opts) => {
     if (opts && opts.messageId) trackSentId(opts.messageId);
-    return _origRelayMessage(jid, msg, opts);
+    const r = await _origRelayMessage(jid, msg, opts);
+    markOfflineSoon();
+    return r;
   };
 
   // Pairing code — OLD BOT METHOD (DIMUWA MINI BOT): do NOT call requestPairingCode
@@ -4013,7 +4027,7 @@ async function startBotInner() {
     setInterval(() => runSchedulers(globalSock), 3600000);
     setTimeout(() => runSchedulers(globalSock), 60000);
   }
-  sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('creds.update', (...a) => { saveCreds(...a); if (sock.__markOffline) { const t=setTimeout(sock.__markOffline,700); if(t.unref)t.unref(); } });
   sock.ev.on('connection.update', async (update) => {
     const { connection, lastDisconnect, qr } = update;
     if (qr) {
