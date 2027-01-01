@@ -81,6 +81,24 @@ const CONFIG = {
   // එකට ping එකක් + WhatsApp presence 'available' එකක් යවනවා.
   // කාටවත් WhatsApp message එකක් යන්නේ නැහැ (spam නැහැ).
   KEEPALIVE_MINUTES: 4,
+  // v22 (2027-01-01 log): fetchStatus probe passed (probeFails=0) while
+  // message delivery was silently dead for ~46 min, then code 500 and
+  // 34 queued append msgs arrived too old and were skipped. A probe
+  // cannot prove delivery, so recycle the socket preventively every
+  // ~50 min (session on volume persists, reconnect is seconds, no
+  // relink). If a chat is actively flowing, defer until 3 min quiet,
+  // hard cap 75 min so a busy-but-stale socket still recycles.
+  PREVENTIVE_RECONNECT_MINUTES: 50,
+  PREVENTIVE_RECONNECT_MAX_MINUTES: 75,
+  // Queued 'append' msgs delivered after a reconnect/stall: reply if
+  // <=10 min old (customer still waiting), never older (old-chat rule).
+  // Live 'notify' msgs keep the strict 90s freshness rule.
+  QUEUED_APPEND_MAX_AGE_SECONDS: 600,
+  // Presence re-assert interval: back to old MINI bot's 60s (v18 used
+  // 30s). Not proven as the stall cause, but 30s presence churn is
+  // extra stanza traffic with no benefit; 60s kept last-seen correct
+  // on the old bot. After-send/creds.update counter-unavailable stays.
+  PRESENCE_OFFLINE_SECONDS: 60,
   KEEPALIVE_URL: process.env.KEEPALIVE_URL
     || (process.env.RAILWAY_PUBLIC_DOMAIN ? 'https://' + process.env.RAILWAY_PUBLIC_DOMAIN : '')
     || process.env.RENDER_EXTERNAL_URL || '',
@@ -404,6 +422,22 @@ function messageAgeSec(m) {
   ts = Number(ts) || 0;
   if (!ts) return 999999; // rebuild 2026-12-30: no timestamp = old/history, never reply
   return Math.floor(Date.now() / 1000) - ts;
+}
+// v22: max age by delivery type — queued append after a stall/reconnect
+// gets a 10-min window, live notify stays 90s. Dedupe still applies.
+function maxMessageAgeSec(type) {
+  return type === 'append' ? CONFIG.QUEUED_APPEND_MAX_AGE_SECONDS : 90;
+}
+// v22: preventive socket recycle due? (see CONFIG note) Pure/testable.
+function preventiveReconnectDue(now, socketOpenAt, lastMsgAt) {
+  now = now || Date.now();
+  socketOpenAt = socketOpenAt == null ? lastSocketOpenAt : socketOpenAt;
+  lastMsgAt = lastMsgAt == null ? lastMessageEventAt : lastMsgAt;
+  if (!socketOpenAt) return false;
+  const ageMs = now - socketOpenAt;
+  if (ageMs < CONFIG.PREVENTIVE_RECONNECT_MINUTES * 60000) return false;
+  if (ageMs >= CONFIG.PREVENTIVE_RECONNECT_MAX_MINUTES * 60000) return true;
+  return !lastMsgAt || (now - lastMsgAt) >= 3 * 60000; // defer mid-flow
 }
 function saveData() {
   try { fs.writeFileSync(DATA_FILE, JSON.stringify({ sold: soldOverrides, orders: ordersStore, reports: reportsStore, stock: stockStore, ignoredNumbers, pausedChats, pauseMigrationV13, pollMenus: serializePollMenus(), recentMsgIds: [...recentMsgIds].slice(-500), greetings: greetingStore }, null, 1)); }
@@ -3715,11 +3749,12 @@ async function keepalivePing() {
       console.log(`💓 [KEEPALIVE] ping fail: ${e.message}`);
     }
   }
-  // v17 robust watchdog: presence send alone can resolve locally on a
-  // silently dead socket (or hang forever) -> race with timeout + a real
-  // server query (fetchStatus). 2 consecutive probe failures, or socket
-  // older than 6h (preventive), force fresh reconnect (session persists,
-  // no relink). Presence stays 'unavailable' (not always online).
+  // v17 watchdog + v22: presence/fetchStatus probe can PASS while
+  // message delivery is silently dead (2027-01-01 log: probeFails=0,
+  // msgs stuck, lastMsgAgeMin 34->46, then code 500). Probe only
+  // catches a fully dead socket (2 fails -> reconnect); delivery
+  // stalls are bounded by preventive recycle every ~50 min instead
+  // of v17's 6h. Session persists, no relink. Presence 'unavailable'.
   const now = Date.now();
   const ageMin = (t) => t ? Math.round((now - t) / 60000) : -1;
   console.log(`💓 [HEARTBEAT] connected=${botConnected} uptimeMin=${ageMin(startedAt)} socketAgeMin=${ageMin(lastSocketOpenAt)} lastMsgAgeMin=${ageMin(lastMessageEventAt)} msgs=${incomingMsgCount} probeFails=${probeFailCount}`);
@@ -3731,7 +3766,7 @@ async function keepalivePing() {
     scheduleReconnect(why);
   };
   if (botConnected && globalSock && !globalSock.__closed && isRegistered(globalSock)) {
-    if (lastSocketOpenAt && now - lastSocketOpenAt > 6 * 3600000) { forceReconnect('preventive-6h'); return; }
+    if (preventiveReconnectDue(now)) { forceReconnect(`preventive-${CONFIG.PREVENTIVE_RECONNECT_MINUTES}m socketAgeMin=${ageMin(lastSocketOpenAt)} lastMsgAgeMin=${ageMin(lastMessageEventAt)}`); return; }
     const withTimeout = (pr, ms) => Promise.race([pr, new Promise((_, rej) => setTimeout(() => rej(new Error('probe-timeout')), ms))]);
     try {
       if (globalSock.sendPresenceUpdate) await withTimeout(globalSock.sendPresenceUpdate('unavailable'), 15000);
@@ -3768,7 +3803,7 @@ function startDashboard() {
       }
       // 💓 /health — keep-alive ping target (no password, no sensitive data)
       if (url.pathname === '/health') {
-        return sendJson(res, 200, { ok: true, build: 'keepalive-2026-12-14', connected: botConnected, uptimeMin: Math.floor((Date.now() - startedAt) / 60000) });
+        return sendJson(res, 200, { ok: true, build: 'rebuild-2027-01-01-v22', connected: botConnected, uptimeMin: Math.floor((Date.now() - startedAt) / 60000) });
       }
       // dashboard page itself (contains no data — APIs below need the password)
       if (url.pathname === '/' || url.pathname === '/index.html') {
@@ -4061,7 +4096,7 @@ async function startBot() {
 async function startBotInner() {
   // Build tag in the panel console — confirms the NEW zip is actually running
   // (old builds showed old menus in Dimuth's 2026-12-06 tests).
-  console.log(`🤖 SHOP BOT BUILD: rebuild-2026-12-31-v21 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
+  console.log(`🤖 SHOP BOT BUILD: rebuild-2027-01-01-v22 (USE_BUTTONS=${CONFIG.USE_BUTTONS}, USE_POLLS=${CONFIG.USE_POLLS}, USE_LISTS=${CONFIG.USE_LISTS}, gifted-btns=${giftedSendButtons ? 'loaded' : 'MISSING — text only'})`);
   // Close any previous socket first — two live sockets on one account fight
   // each other (connectionReplaced loop) and both reply to messages.
   if (globalSock) {
@@ -4101,7 +4136,7 @@ async function startBotInner() {
   const markOfflineSoon = () => { const t=setTimeout(markOffline, 700); if(t.unref)t.unref(); };
   sock.__markOffline = markOffline;
   if (sock.__offlineTimer) clearInterval(sock.__offlineTimer);
-  sock.__offlineTimer = setInterval(() => { if (botConnected && globalSock===sock) markOffline(); }, 30000);
+  sock.__offlineTimer = setInterval(() => { if (botConnected && globalSock===sock) markOffline(); }, CONFIG.PRESENCE_OFFLINE_SECONDS * 1000); // v22: 60s like old bot (was 30s)
   if (sock.__offlineTimer.unref) sock.__offlineTimer.unref();
   // Track bot-sent message IDs (dedupe / getMessage bookkeeping).
   const _origSendMessage = sock.sendMessage.bind(sock);
@@ -4202,8 +4237,8 @@ async function startBotInner() {
     // v14: after a code-500 reconnect WhatsApp can deliver genuinely new
     // messages as type 'append' (offline queue), not only 'notify'. Dropping
     // all 'append' made the bot look online but never reply. Process append
-    // too — the <90s age filter + persisted dedupe below still stop every
-    // old/history message from getting a reply.
+    // too — v22 age filter (notify <=90s, queued append <=10min) +
+    // persisted dedupe below still stop old/history replies.
     lastMessageEventAt = Date.now();
     incomingMsgCount += (messages || []).length;
     console.log(`📥 [MSG] upsert type=${type} count=${(messages || []).length} total=${incomingMsgCount} connected=${botConnected}`);
@@ -4212,8 +4247,9 @@ async function startBotInner() {
     for (const m of messages) {
       try {
         if (!m.message) continue;
-        // Old message replay after reconnect/offline → skip (fresh = <2 min).
-        if (messageAgeSec(m) > 90) { skippedOld++; continue; } // rebuild: only fresh (<90s) messages, no old-chat replies
+        // Old replay -> skip. v22: append queued during a stall gets
+        // <=10min (customer still waiting); older never replies.
+        if (messageAgeSec(m) > maxMessageAgeSec(type)) { skippedOld++; continue; }
         if (isDuplicateMessage(m.key && (m.key.remoteJid + '_' + m.key.id))) { skippedDup++; continue; }
         cacheMessage(m); // for getMessage (same as DIMUWA MINI BOT)
         const jid = m.key.remoteJid;
@@ -4282,4 +4318,4 @@ async function startBotInner() {
 
 startBot().catch((e) => { console.error('Start fail (will retry):', e && e.message ? e.message : e); lastDisconnectAt = Date.now(); scheduleReconnect('initial-start-fail'); });
 
-module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats, computeStats, setReportStatus, reportsStore, notifyReportClosed, notifyClosedReportBacklog, reportClosedText };
+module.exports = { DATA_DIR, SESSION_DIR, DATA_FILE, handleMessage, setOrderStatus, invoiceText, makeInvoicePdf, sendInvoice, isInvoiceAsk, ensureInvoiceNo, getOrder, latestOrderFor, parseOwnerInvoiceArgs, parseManualOrder, createManualOrder, colomboParts, ordersStore, clearCustomerContext, isNewProductsAsk, newProductsText, smallTalkKind, kwAnalyze, kwMatchItem, kwProduct, kwProductsAll, kwFallback, kwBoostReply, detectLang, isPaymentClaim, isFeedbackAsk, PRODUCTS, CONFIG, budgetSearch, durationSearch, bestSellers, relatedProducts, compareProducts, discountCodes, discountedTotal, rateCheck, smallTalkReply, getSession, handleGreeting, showLanguageChoice, route, T, greetingStore, GREETING_COOLDOWN_MS, pauseChat, resumeChat, isPaused, pausedChats: () => pausedChats, computeStats, setReportStatus, reportsStore, notifyReportClosed, notifyClosedReportBacklog, reportClosedText, messageAgeSec, maxMessageAgeSec, preventiveReconnectDue };
